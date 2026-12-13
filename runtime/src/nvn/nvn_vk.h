@@ -273,9 +273,10 @@ void debug_dump_add(uint64_t texture);  // nvn_debug.cpp: read back at the end o
 // offline (the battle portrait's specks).
 void debug_hud_note(uint64_t target, const std::vector<uint64_t>& textures);
 void debug_hud_dump(uint64_t frame);
-// In-memory runtime capture hotkey (works in NX_RELEASE builds when NX_ENABLE_LOG=1, e.g. Android 3-finger tap):
-// arms 1-frame draw trace + HUD texture dump + 2-frame presented PPM readback without file polling.
+// In-memory runtime capture hotkey (works in NX_RELEASE builds when NX_ENABLE_LOG=1 or NX_DEBUG_TRACE_BTN=1):
+// arms 1-frame draw trace + 1 aligned presented PPM readback (+ optional HUD .bin dump if NX_DEBUG_TRACE_HUD=1).
 void debug_arm_hotkey_trace();
+bool debug_hotkey_trace_active();
 void debug_request_capture();
 // Replay-thread monotonic frame counter incremented at the end of gpu_present() / present_headless(),
 // so all submits belonging to one presented frame observe the same ID even under NX_REPLAY_THREAD=1.

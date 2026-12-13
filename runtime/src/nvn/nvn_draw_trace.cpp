@@ -336,7 +336,10 @@ bool hotkey_trace_active() {
     if (s_hotkey_armed && cur_rf >= s_hotkey_min_frame) {
         s_hotkey_armed = false;
         s_hotkey_frame = cur_rf;
-        log("debug hotkey: tracing draws & dumping HUD textures on replay frame %llu (guest %llu)",
+        const char* hud_e = std::getenv("NX_DEBUG_TRACE_HUD");
+        const bool hud_on = hud_e && hud_e[0] == '1';
+        log("debug hotkey: tracing draws & dumping 1 PPM%s on replay frame %llu (guest %llu)",
+            hud_on ? " + HUD .bin textures" : "",
             (unsigned long long)s_hotkey_frame, (unsigned long long)g_frame.load(std::memory_order_relaxed));
     }
     return cur_rf == s_hotkey_frame;
@@ -491,7 +494,11 @@ void trace_draw(const Targets& t, uint32_t mode, bool indexed, const Cmd& c, con
     frame_sig_draw(t, indexed, count, instances, fs, tex_bindings, handles);
     const uint64_t cur_f = replay_frame_id();
     const bool hk_active = hotkey_trace_active();
-    const bool hud_due = hk_active || hud_dump_due(cur_f);
+    const bool hk_hud_on = hk_active && [] {
+        const char* e = std::getenv("NX_DEBUG_TRACE_HUD");
+        return e && e[0] == '1';
+    }();
+    const bool hud_due = hk_hud_on || hud_dump_due(cur_f);
     bool hud_dump = false;
     if (hud_due) {
         if (g_hud_target) {
@@ -829,6 +836,10 @@ namespace nx::nvn {
 
 void debug_arm_hotkey_trace() {
     replay::g_hotkey_trace_pending.store(1, std::memory_order_release);
+}
+
+bool debug_hotkey_trace_active() {
+    return replay::hotkey_trace_active();
 }
 
 }  // namespace nx::nvn

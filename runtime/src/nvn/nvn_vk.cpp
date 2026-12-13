@@ -288,14 +288,18 @@ bool init() {
         const bool has_rob2 = has_extension(dext, "VK_EXT_robustness2");
         g_mali_legacy_driver = is_mali() && !is_pan && (!has_rob2 || props.driverVersion < 0x0d801000u);
         if (g_mali_legacy_driver) {
-            log("nvn/vk: older ARM Mali driver detected (driver %#x, robustness2 %u): enabling padded UBOs and full pass barriers",
+            log("nvn/vk: older ARM Mali driver detected (driver %#x, robustness2 %u): enabling padded UBOs, full pass barriers, and static pipelines (EDS off)",
                 props.driverVersion, has_rob2 ? 1u : 0u);
         }
     }
 
     // Dynamic state probing: Vulkan 1.3 promotes EDS1 + EDS2 to core; on 1.1/1.2 fall back to extensions.
     // EDS3 reduces blend/mask/polygonMode/depthClamp/alphaToCoverage pipeline variants further where supported.
-    const bool want_dyn = !(std::getenv("NX_DYNAMIC_STATE") && std::getenv("NX_DYNAMIC_STATE")[0] == '0');
+    // Older ARM Mali drivers (< r54p1 / missing VK_EXT_robustness2, e.g. r41p0/r49p1) have driver bugs in
+    // EDS1/EDS2 dynamic cull/depth/stencil state (black/glowing alpha-cutout trees, cyan stencil characters,
+    // disappearing geometry): default to static pipelines unless explicitly overridden via NX_DYNAMIC_STATE=1.
+    const char* dyn_env = std::getenv("NX_DYNAMIC_STATE");
+    const bool want_dyn = (dyn_env && dyn_env[0]) ? (dyn_env[0] != '0') : !is_mali_legacy_driver();
     const bool want_eds3 = want_dyn && !is_powervr() && !(std::getenv("NX_EDS3") && std::getenv("NX_EDS3")[0] == '0');
     const bool has_eds1_ext = has_extension(dext, "VK_EXT_extended_dynamic_state");
     const bool has_eds2_ext = has_extension(dext, "VK_EXT_extended_dynamic_state2");
