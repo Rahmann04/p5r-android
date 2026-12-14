@@ -1592,6 +1592,14 @@ public class Launcher extends Activity {
         modsInfo.setPadding(dp(8), dp(2), dp(8), dp(12));
         list.addView(modsInfo);
 
+        TextView manualInstallInfo = new TextView(this);
+        manualInstallInfo.setText("You can also install mods manually by placing them in Persona 5 Royal/mods/ using this folder structure: Mod Name/romfs/CPK/PATCH1.CPK");
+        manualInstallInfo.setTypeface(P5Theme.bodyRegular());
+        manualInstallInfo.setTextSize(12f);
+        manualInstallInfo.setTextColor(P5Theme.MUTED_TEXT);
+        manualInstallInfo.setPadding(dp(8), 0, dp(8), dp(12));
+        list.addView(manualInstallInfo);
+
         P5Views.AngledRowLayout actions = new P5Views.AngledRowLayout(this);
         LinearLayout actionText = new LinearLayout(this);
         actionText.setOrientation(LinearLayout.VERTICAL);
