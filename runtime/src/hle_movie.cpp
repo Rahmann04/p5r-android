@@ -771,9 +771,10 @@ void DecoderStart(CPU& c) {
             input_event = d->events[kInputAvailable];
 #if defined(__ANDROID__)
             if (d->codec && AMediaCodec_start(d->codec) != AMEDIA_OK) {
-                log("movie: the primary VP9 decoder did not start; trying software VP9");
+                const bool failed_software = d->codec_is_software;
+                log("movie: VP9 decoder did not start%s", failed_software ? "" : "; trying software VP9");
                 AMediaCodec_delete(d->codec);
-                d->codec = make_codec(*d, true);
+                d->codec = failed_software ? nullptr : make_codec(*d, true);
                 if (!d->codec || AMediaCodec_start(d->codec) != AMEDIA_OK) {
                     if (d->codec) AMediaCodec_delete(d->codec);
                     d->codec = nullptr;
