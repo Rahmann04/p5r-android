@@ -584,6 +584,8 @@ public class Launcher extends Activity {
             getWindow().setAttributes(lp);
         }
         hideSystemBars();
+        Map<String, String> savedLanguageConfig = readConfig(new File(dataDir(), "config.txt"));
+        Lang.setLanguage("id".equals(savedLanguageConfig.get("launcher_language")) ? "id" : "device");
         P5Feedback.init(this);
         P5Feedback.setSfxEnabled(launcherSfxEnabled());
         P5Feedback.setHapticsEnabled(launcherHapticsEnabled());
@@ -746,11 +748,11 @@ public class Launcher extends Activity {
                 "Idioma de textos y subtítulos", "Text & Subtitle Language",
                 "Idioma del texto del juego (las voces se eligen dentro del juego)",
                 "In-game text language (voice track is chosen in-game)",
-                new String[] {"auto", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant"},
+                new String[] {"auto", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant", "id-launcher"},
                 new String[] {"Automático", "English", "Español", "Français", "Deutsch",
-                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文"},
+                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"},
                 new String[] {"Automatic", "English", "Español", "Français", "Deutsch",
-                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文"}, 0, true));
+                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"}, 0, true));
 
         // PERFORMANCE (Engine & Pacing -> Visual Quality -> Diagnostics)
         options.add(new Option(TAB_PERFORMANCE, "NX_FPS_CAP",
@@ -2142,6 +2144,11 @@ public class Launcher extends Activity {
                                 public void onPick(int index) {
                                     o.pick = index;
                                     save();
+                                    if ("language".equals(o.key)) {
+                                        Lang.setLanguage("id-launcher".equals(o.values[index]) ? "id" : "device");
+                                        recreate();
+                                        return;
+                                    }
                                     syncOptionViews();
                                 }
                             });
@@ -2863,6 +2870,10 @@ public class Launcher extends Activity {
                 if (o.values[k].equals(v)) o.pick = k;
             }
         }
+        if ("id".equals(config.get("launcher_language"))) {
+            Option languageOption = findOption("language");
+            if (languageOption != null) languageOption.pick = languageOption.values.length - 1;
+        }
         syncOptionViews();
         updateWallpaperUi();
         showDriver();
@@ -3194,6 +3205,12 @@ public class Launcher extends Activity {
         if (!dataDir().isDirectory()) return;
         load();
         for (Option o : options) config.put(o.key, o.values[o.pick]);
+        if ("id-launcher".equals(config.get("language"))) {
+            config.put("language", "en-US");
+            config.put("launcher_language", "id");
+        } else {
+            config.remove("launcher_language");
+        }
         final String res = config.get("RESOLUTION");
         if ("360p".equals(res)) {
             config.put("NX_HANDHELD", "1");
