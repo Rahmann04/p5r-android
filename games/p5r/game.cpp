@@ -694,37 +694,43 @@ void cull_job_hook(CPU& c) {
 
 
 
-// Atmosphere-style P5R cheats in <data>/mods/cheats/*.txt. Only direct writes used by this file's
-// ordinary cheat blocks are applied; Restore Code and the conflicting 30/60 FPS pointer-chain blocks
-// are intentionally excluded. The port has its own FPS controller.
-struct CheatWrite {
-    uint32_t offset;
-    uint64_t value;
-    uint8_t size;
+// Amicitia cheat registry. Detection never changes guest memory: writes happen only
+// after the player explicitly selects an entry through the Amicitia menu.
+struct CheatWrite { uint32_t offset; uint64_t value; uint8_t size; };
+struct CheatEntry {
+    std::string name;
+    std::string source;
+    std::vector<CheatWrite> writes;
 };
+std::vector<CheatEntry> g_amicitia_cheats;
+std::mutex g_amicitia_cheats_mutex;
+bool g_amicitia_scanned = false;
 
 bool cheat_hex(const std::string& token, uint64_t& value) {
-    try {
-        size_t used = 0;
-        value = std::stoull(token, &used, 16);
-        return used == token.size();
-    } catch (...) {
-        return false;
-    }
+    try { size_t used = 0; value = std::stoull(token, &used, 16); return used == token.size(); }
+    catch (...) { return false; }
 }
 
-void load_and_apply_cheats() {
+bool cheat_write_is_safe(const CheatWrite& write, const LoadedModule* main) {
+    if (!main || !write.size || write.offset > UINT32_MAX - write.size + 1) return false;
+    const uint64_t addr = g_main_base + write.offset;
+    if (addr < g_main_base || module_at(addr) != main ||
+        module_at(addr + write.size - 1) != main) return false;
+    const VmInfo vm = vm_query(addr);
+    return vm.state != kMemFree && vm.state != kMemInaccessible;
+}
+
+void load_amicitia_cheats() {
     namespace fs = std::filesystem;
     const fs::path dir = fs::u8path(plat::data_root()) / "mods" / "cheats";
-    std::error_code ec;
-    if (!fs::is_directory(dir, ec)) {
-        log("cheats: folder not found: %s", dir.string().c_str());
-        return;
-    }
-
     const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
-    if (!main) {
-        log("cheats: main module is not available");
+    std::vector<CheatEntry> detected;
+    std::error_code ec;
+    if (!main || !fs::is_directory(dir, ec)) {
+        std::lock_guard lk(g_amicitia_cheats_mutex);
+        g_amicitia_cheats.clear();
+        g_amicitia_scanned = true;
+        log("amicitia: inactive (main module or mods/cheats directory unavailable)");
         return;
     }
 
@@ -739,40 +745,45 @@ void load_and_apply_cheats() {
     }
     std::sort(files.begin(), files.end());
 
-    size_t total_applied = 0;
-    size_t matching_files = 0;
     for (const fs::path& path : files) {
         std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            log("cheats: cannot read %s", path.string().c_str());
-            continue;
-        }
-
+        if (!file) { log("amicitia: cannot read %s", path.filename().string().c_str()); continue; }
         std::string contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         std::string identity = contents;
         std::transform(identity.begin(), identity.end(), identity.begin(),
                        [](unsigned char c) { return char(std::toupper(c)); });
         if (identity.find("TID=01005CA01580E000") == std::string::npos ||
             identity.find("BID=708BCACA873EA32B") == std::string::npos) {
-            log("cheats: skipped %s (Title ID or Build ID mismatch)", path.filename().string().c_str());
+            log("amicitia: skipped %s (Title ID or Build ID mismatch)", path.filename().string().c_str());
             continue;
         }
 
-        matching_files++;
-        std::vector<CheatWrite> writes;
-        std::string line, section;
-        bool skip_section = false;
         std::istringstream input(contents);
-        size_t unsupported = 0;
+        std::string line, section;
+        bool skip_section = true, section_invalid = false;
+        std::vector<CheatWrite> section_writes;
+        auto finish_section = [&] {
+            if (!section.empty() && !skip_section && !section_invalid && !section_writes.empty()) {
+                bool safe = true;
+                for (const auto& write : section_writes)
+                    if (!cheat_write_is_safe(write, main)) { safe = false; break; }
+                if (safe) detected.push_back({section, path.filename().string(), section_writes});
+                else log("amicitia: rejected unsafe section '%s' in %s",
+                         section.c_str(), path.filename().string().c_str());
+            }
+            section_writes.clear();
+            section_invalid = false;
+        };
+
         while (std::getline(input, line)) {
             while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
                 line.pop_back();
-            size_t first = line.find_first_not_of(" \t");
+            const size_t first = line.find_first_not_of(" \t");
             if (first == std::string::npos) continue;
             line.erase(0, first);
-
             if (line.front() == '[' && line.back() == ']') {
-                section = line;
+                finish_section();
+                section = line.substr(1, line.size() - 2);
                 std::string lower = section;
                 std::transform(lower.begin(), lower.end(), lower.begin(),
                                [](unsigned char c) { return char(std::tolower(c)); });
@@ -780,62 +791,75 @@ void load_and_apply_cheats() {
                                lower.find("fps") != std::string::npos;
                 continue;
             }
-            if (skip_section || section.empty() || line.front() == '#') continue;
-
+            if (skip_section || section.empty() || line.front() == '#' || line.front() == ';') continue;
             std::istringstream words(line);
             std::vector<std::string> fields;
             std::string field;
             while (words >> field) fields.push_back(field);
-            if (fields.size() < 3) continue;
+            if (fields.empty()) continue;
 
             uint64_t command = 0, offset = 0, value1 = 0, value2 = 0;
-            if (!cheat_hex(fields[0], command) || !cheat_hex(fields[1], offset) ||
-                !cheat_hex(fields[2], value1) || offset > UINT32_MAX || value1 > UINT32_MAX) {
-                unsupported++;
+            if (fields.size() < 3 || !cheat_hex(fields[0], command) ||
+                !cheat_hex(fields[1], offset) || !cheat_hex(fields[2], value1) ||
+                offset > UINT32_MAX || value1 > UINT32_MAX) {
+                section_invalid = true;
                 continue;
             }
-
             const uint32_t type = uint32_t(command) & 0xFF000000u;
-            if (type == 0x02000000u) {
-                writes.push_back({uint32_t(offset), uint16_t(value1), 2});
-            } else if (type == 0x04000000u) {
-                writes.push_back({uint32_t(offset), uint32_t(value1), 4});
-            } else if (type == 0x08000000u && fields.size() >= 4 &&
-                       cheat_hex(fields[3], value2) && value2 <= UINT32_MAX) {
-                writes.push_back({uint32_t(offset), (value1 << 32) | value2, 8});
-            } else {
-                unsupported++;
-            }
+            if (type == 0x02000000u) section_writes.push_back({uint32_t(offset), uint16_t(value1), 2});
+            else if (type == 0x04000000u) section_writes.push_back({uint32_t(offset), uint32_t(value1), 4});
+            else if (type == 0x08000000u && fields.size() >= 4 &&
+                     cheat_hex(fields[3], value2) && value2 <= UINT32_MAX)
+                section_writes.push_back({uint32_t(offset), (value1 << 32) | value2, 8});
+            else section_invalid = true; // Unsupported opcode invalidates the entire entry.
         }
-
-        size_t applied = 0;
-        for (const CheatWrite& write : writes) {
-            const uint64_t addr = g_main_base + write.offset;
-            if (addr < g_main_base || module_at(addr) != main ||
-                module_at(addr + write.size - 1) != main) {
-                log("cheats: rejected out-of-module write %08x in %s", write.offset,
-                    path.filename().string().c_str());
-                continue;
-            }
-            const VmInfo vm = vm_query(addr);
-            if (vm.state == kMemFree || vm.state == kMemInaccessible) {
-                log("cheats: rejected unmapped write %08x in %s", write.offset,
-                    path.filename().string().c_str());
-                continue;
-            }
-            write_guest_memory(addr, &write.value, write.size);
-            applied++;
-        }
-
-        total_applied += applied;
-        log("cheats: %s matched; applied %zu writes%s", path.filename().string().c_str(), applied,
-            unsupported ? "; unsupported instructions skipped" : "");
+        finish_section();
     }
 
-    log("cheats: %zu matching file(s), %zu memory writes applied", matching_files, total_applied);
+    {
+        std::lock_guard lk(g_amicitia_cheats_mutex);
+        g_amicitia_cheats = std::move(detected);
+        g_amicitia_scanned = true;
+    }
+    log("amicitia: %zu valid cheat entr(y/ies); activation %s",
+        g_amicitia_cheats.size(), g_amicitia_cheats.empty() ? "disabled" : "enabled");
+}
+
+bool execute_amicitia_cheat(size_t index) {
+    std::lock_guard lk(g_amicitia_cheats_mutex);
+    if (!g_amicitia_scanned || index >= g_amicitia_cheats.size()) return false;
+    const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
+    if (!main) return false;
+    const CheatEntry& entry = g_amicitia_cheats[index];
+    // Revalidate every address before any write, preventing partial execution.
+    for (const auto& write : entry.writes)
+        if (!cheat_write_is_safe(write, main)) {
+            log("amicitia: execution cancelled; unsafe destination in '%s'", entry.name.c_str());
+            return false;
+        }
+    for (const auto& write : entry.writes)
+        write_guest_memory(g_main_base + write.offset, &write.value, write.size);
+    log("amicitia: executed '%s' (%zu writes)", entry.name.c_str(), entry.writes.size());
+    return true;
 }
 
 }  // namespace
+
+namespace nx::game::amicitia {
+bool active() {
+    std::lock_guard lk(g_amicitia_cheats_mutex);
+    return g_amicitia_scanned && !g_amicitia_cheats.empty();
+}
+std::size_t cheat_count() {
+    std::lock_guard lk(g_amicitia_cheats_mutex);
+    return g_amicitia_cheats.size();
+}
+std::string cheat_name(std::size_t index) {
+    std::lock_guard lk(g_amicitia_cheats_mutex);
+    return index < g_amicitia_cheats.size() ? g_amicitia_cheats[index].name : std::string{};
+}
+bool execute_cheat(std::size_t index) { return execute_amicitia_cheat(index); }
+}  // namespace nx::game::amicitia
 
 NX_HLE("fputs", fputs_logged);
 
@@ -887,7 +911,7 @@ void game::after_init() {
         } else {
             log("p5r: frame interval setter not found; keeping the game's own 30 fps");
         }
-        load_and_apply_cheats();
+        load_amicitia_cheats();
     } else {
         log("p5r: nnMain not found; cheats were not loaded");
     }
