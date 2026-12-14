@@ -194,7 +194,7 @@ std::unordered_map<uint64_t, bool> g_cpk_bound_binders;
 bool is_patch_cpk_rel(const std::string& rel) {
     std::string key = rel;
     for (char& ch : key) {
-        if (ch == '\\\\') ch = '/';
+        if (ch == '\\') ch = '/';
         ch = char(std::tolower(static_cast<unsigned char>(ch)));
     }
     return key == "cpk/patch1.cpk";
@@ -434,12 +434,12 @@ std::vector<std::string> mod_cpk_guest_paths() {
         if (rel.empty() || rel.is_absolute()) continue;
         std::string key = utf8(rel);
         for (char& ch : key) {
-            if (ch == '\\\\') ch = '/';
+            if (ch == '\\') ch = '/';
             ch = char(std::tolower(static_cast<unsigned char>(ch)));
         }
         if (!seen.emplace(key, true).second) continue;
         std::string guest = "sd:/" + utf8(rel);
-        for (char& ch : guest) if (ch == '\\\\') ch = '/';
+        for (char& ch : guest) if (ch == '\\') ch = '/';
         paths.push_back(std::move(guest));  // g_mod_roots is low-to-high priority: later binds win.
     }
     return paths;
@@ -464,7 +464,7 @@ bool read_guest_c_string(uint64_t address, std::string& out) {
 bool is_patch_cpk_guest_path(const std::string& path) {
     std::string key = path;
     for (char& ch : key) {
-        if (ch == '\\\\') ch = '/';
+        if (ch == '\\') ch = '/';
         ch = char(std::tolower(static_cast<unsigned char>(ch)));
     }
     return key == "cpk/patch1.cpk" || key.ends_with("/cpk/patch1.cpk");
