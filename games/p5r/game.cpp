@@ -919,8 +919,16 @@ void install_amicitia_menu() {
 
     // Install only after all data has been read successfully, so invalid/missing
     // Amicitia assets can never leave the game with a partially replaced archive set.
-    for (size_t i = 0; i < archives.size(); ++i)
-        add_virtual_file(archives[i].romfs_path, std::move(archive_data[i]));
+    for (size_t i = 0; i < archives.size(); ++i) {
+        // Register both the RomFS-relative path and basename. Some game paths
+        // address PAK files through the mount root without the FIELD prefix.
+        add_virtual_file(archives[i].romfs_path, archive_data[i]);
+        const std::string basename =
+            std::filesystem::u8path(archives[i].romfs_path).filename().string();
+        add_virtual_file(basename, std::move(archive_data[i]));
+        log("amicitia: registered replacement archive %s (basename alias %s)",
+            archives[i].romfs_path, basename.c_str());
+    }
     for (auto& asset : texture_files)
         add_virtual_file(asset.first, std::move(asset.second));
 
