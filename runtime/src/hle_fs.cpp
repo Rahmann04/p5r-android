@@ -495,13 +495,24 @@ void cpk_bind_hook(CPU& c) {
 
     const std::vector<std::string> paths = mod_cpk_guest_paths();
     const size_t first = game_patch_cpk_exists() ? 0 : 1;  // if absent, the first mod was opened as the seed archive.
-    for (size_t i = first; i < paths.size(); ++i) {
-        c.x[0] = binder;
-        c.x[1] = reinterpret_cast<uint64_t>(paths[i].c_str());
-        call(c, g_original_cpk_bind);
-        const int result = int32_t(c.x[0]);
-        log("fs: CRI mod CPK bind %s -> %d", paths[i].c_str(), result);
-        if (result != 1) log("fs: CRI mod CPK skipped after bind failure: %s", paths[i].c_str());
+    size_t guest_bytes = 0;
+    for (size_t i = first; i < paths.size(); ++i) guest_bytes += paths[i].size() + 1;
+    if (guest_bytes) {
+        // Guest CRI code cannot dereference std::string::c_str() from the host heap. Copy all paths into guest memory.
+        const uint64_t guest_buffer = kernel_alloc(guest_bytes, 8);
+        size_t offset = 0;
+        for (size_t i = first; i < paths.size(); ++i) {
+            const size_t length = paths[i].size() + 1;
+            const uint64_t guest_path = guest_buffer + offset;
+            std::memcpy(reinterpret_cast<void*>(guest_path), paths[i].c_str(), length);
+            c.x[0] = binder;
+            c.x[1] = guest_path;
+            call(c, g_original_cpk_bind);
+            const int result = int32_t(c.x[0]);
+            log("fs: CRI mod CPK bind %s -> %d", paths[i].c_str(), result);
+            if (result != 1) log("fs: CRI mod CPK skipped after bind failure: %s", paths[i].c_str());
+            offset += length;
+        }
     }
     c.x[0] = original_result;
 }
