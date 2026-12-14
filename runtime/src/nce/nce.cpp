@@ -58,6 +58,8 @@ constexpr uint64_t kMagic = 0x314B4C425F45434Eull;  // "NCE_BLK1"
 constexpr uint64_t kThunkExtra = 0x10000;  // after the thunk stubs: their copy of the common code
 constexpr uint64_t kRegionSize = 0x40000;  // stubs next to each module
 
+void write_code_impl(uint64_t addr, const void* data, size_t size);
+
 }  // namespace
 
 void write_code(uint64_t addr, const void* data, size_t size) {
