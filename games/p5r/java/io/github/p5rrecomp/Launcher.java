@@ -1,6 +1,7 @@
 package io.github.p5rrecomp;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -11,6 +12,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -20,6 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.provider.Settings;
 import android.system.Os;
 import android.view.DisplayCutout;
@@ -30,9 +33,11 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -64,10 +69,12 @@ public class Launcher extends Activity {
     static final int TAB_PERFORMANCE = 2;
     static final int TAB_CONTROLS = 3;
     static final int TAB_FILES = 4;
-    static final int TAB_COUNT = 5;
+    static final int TAB_MODS = 5;
+    static final int TAB_COUNT = 6;
 
     static final int PICK_ZIP = 1, PICK_FOLDER = 2, PICK_GAME = 3, PICK_KEYS = 4,
-            PICK_ICON = 5, PREPARE = 6, PICK_CPK = 7, PICK_DRIVER = 8, PICK_WALLPAPER = 9;
+            PICK_ICON = 5, PREPARE = 6, PICK_CPK = 7, PICK_DRIVER = 8, PICK_WALLPAPER = 9,
+            PICK_MOD_CPK = 10;
 
     static final class Option {
         final int tab;
@@ -164,6 +171,13 @@ public class Launcher extends Activity {
     private P5Views.SegmentedControl wpHalftoneSeg;
     private P5Views.SegmentedControl sfxSeg;
     private P5Views.SegmentedControl hapticsSeg;
+
+    // Mods manager state. The first line in .load_order has the highest priority.
+    private LinearLayout modsListContainer;
+    private P5Views.AngledRowLayout modsActionsRow;
+    private P5Views.SlashButton modsDeleteButton;
+    private String selectedModName;
+    private String pendingModName;
 
     private Bitmap currentWallpaperBmp;
     private boolean hasPausedOnce = false;
@@ -953,6 +967,7 @@ public class Launcher extends Activity {
         tabPanels[TAB_PERFORMANCE] = buildSettingsPanel(TAB_PERFORMANCE, t("RENDIMIENTO", "PERFORMANCE"), "");
         tabPanels[TAB_CONTROLS] = buildControlsPanel();
         tabPanels[TAB_FILES] = buildFilesPanel();
+        tabPanels[TAB_MODS] = buildModsPanel();
 
         for (int i = 0; i < TAB_COUNT; i++) {
             tabPanels[i].setVisibility(i == TAB_PLAY ? View.VISIBLE : View.GONE);
@@ -990,9 +1005,10 @@ public class Launcher extends Activity {
             t("PANTALLA", "DISPLAY"),
             t("RENDIMIENTO", "PERFORMANCE"),
             t("CONTROLES", "CONTROLS"),
-            t("ARCHIVOS", "FILES")
+            t("ARCHIVOS", "FILES"),
+            t("MODS", "MODS")
         };
-        final String[] tabNums = {"01", "02", "03", "04", "05"};
+        final String[] tabNums = {"01", "02", "03", "04", "05", "06"};
 
         LinearLayout navGroup = new LinearLayout(this);
         navGroup.setOrientation(LinearLayout.VERTICAL);
@@ -1320,19 +1336,6 @@ public class Launcher extends Activity {
                     }
                 }, false);
 
-        addActionRow(list,
-                t("Traducción / Mod (.cpk)", "Translation / CPK Mod"),
-                t("Instala un paquete PATCH1.CPK en mods/translation/",
-                        "Installs a PATCH1.CPK mod into mods/translation/"),
-                t("IMPORTAR CPK", "IMPORT CPK"),
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        if (!hasAccess()) { askAccess(); return; }
-                        pick(PICK_CPK, "*/*", false);
-                    }
-                }, null, null, false);
-
         driverSub = addActionRow(list,
                 t("Driver de GPU personalizado", "Custom GPU Driver"),
                 t("Driver del sistema", "System driver"),
@@ -1566,6 +1569,483 @@ public class Launcher extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         applySubTabVisibility(TAB_FILES, 0);
         return col;
+    }
+
+    private View buildModsPanel() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        addHeaderWithSubTabs(col, TAB_MODS, t("MODS", "MODS"),
+                new String[] {t("INSTALADOS", "INSTALLED")});
+        ScrollView scroll = new ScrollView(this);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(14));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(4), 0, dp(16));
+
+        P5Views.AngledRowLayout actions = new P5Views.AngledRowLayout(this);
+        LinearLayout actionText = new LinearLayout(this);
+        actionText.setOrientation(LinearLayout.VERTICAL);
+        actionText.setPadding(dp(4), 0, dp(8), 0);
+        TextView actionTitle = new TextView(this);
+        actionTitle.setText(t("Gestor de mods", "Mod Manager"));
+        actionTitle.setTypeface(P5Theme.condensedBold());
+        actionTitle.setTextSize(15.5f);
+        actionTitle.setTextColor(P5Theme.PAPER_WHITE);
+        actionText.addView(actionTitle);
+        TextView actionDesc = new TextView(this);
+        actionDesc.setText(t("Importa PATCH1.CPK y administra el orden de prioridad",
+                "Import PATCH1.CPK and manage mod priority"));
+        actionDesc.setTypeface(P5Theme.bodyRegular());
+        actionDesc.setTextSize(11.5f);
+        actionDesc.setTextColor(P5Theme.MUTED_TEXT);
+        actionText.addView(actionDesc);
+        actions.addView(actionText, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        P5Views.SlashButton importButton = new P5Views.SlashButton(
+                this, t("IMPORTAR", "IMPORT"), true, 38);
+        importButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { beginModImport(); }
+        });
+        actions.addView(importButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
+        modsDeleteButton = new P5Views.SlashButton(this, t("ELIMINAR", "DELETE"), false, 38);
+        modsDeleteButton.setEnabled(false);
+        modsDeleteButton.setAlpha(0.35f);
+        modsDeleteButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { confirmDeleteSelectedMod(); }
+        });
+        LinearLayout.LayoutParams deleteLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38));
+        deleteLp.leftMargin = dp(6);
+        actions.addView(modsDeleteButton, deleteLp);
+        LinearLayout.LayoutParams actionLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actionLp.bottomMargin = dp(8);
+        list.addView(actions, actionLp);
+        modsActionsRow = actions;
+        modsListContainer = list;
+        tabLists[TAB_MODS] = list;
+        tabScrolls[TAB_MODS] = scroll;
+        scroll.addView(list);
+        col.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        applySubTabVisibility(TAB_MODS, 0);
+        refreshModsList();
+        return col;
+    }
+
+    private File modsDirectory() { return new File(dataDir(), "mods"); }
+    private File modLoadOrderFile() { return new File(modsDirectory(), ".load_order"); }
+
+    private boolean isManagedModDirectory(File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        return new File(dir, "romfs").isDirectory()
+                || new File(dir, "CPK").isDirectory()
+                || new File(dir, "cpk").isDirectory()
+                || new File(dir, "sound").isDirectory()
+                || new File(dir, "movie").isDirectory()
+                || new File(dir, "field").isDirectory()
+                || new File(dir, "app_config").isDirectory();
+    }
+
+    private List<String> readModOrder() {
+        ArrayList<String> names = new ArrayList<>();
+        File[] dirs = modsDirectory().listFiles();
+        if (dirs == null) return names;
+        ArrayList<String> discovered = new ArrayList<>();
+        for (File dir : dirs) {
+            String name = dir.getName();
+            if (name.isEmpty() || name.startsWith(".") || name.startsWith("_")) continue;
+            if (isManagedModDirectory(dir)) discovered.add(name);
+        }
+        java.util.Collections.sort(discovered, String.CASE_INSENSITIVE_ORDER);
+        File orderFile = modLoadOrderFile();
+        if (orderFile.isFile()) {
+            try (BufferedReader reader = new BufferedReader(new FileReader(orderFile))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String name = line.trim();
+                    if (name.isEmpty() || name.startsWith(".") || name.startsWith("_")
+                            || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals("..")) continue;
+                    if (discovered.remove(name) && !names.contains(name)) names.add(name);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("P5RLauncher", "Could not read mod load order", e);
+            }
+        }
+        names.addAll(discovered);
+        return names;
+    }
+
+    private boolean writeModOrder(List<String> names) {
+        File root = modsDirectory();
+        if (!root.exists() && !root.mkdirs()) return false;
+        File temp = new File(root, ".load_order.tmp");
+        File target = modLoadOrderFile();
+        try (OutputStream out = new FileOutputStream(temp)) {
+            for (String name : names) {
+                out.write(name.getBytes("UTF-8"));
+                out.write('\n');
+            }
+            out.flush();
+        } catch (Exception e) {
+            temp.delete();
+            android.util.Log.e("P5RLauncher", "Could not write mod load order", e);
+            return false;
+        }
+        if (target.exists() && !target.delete()) { temp.delete(); return false; }
+        if (!temp.renameTo(target)) { temp.delete(); return false; }
+        return true;
+    }
+
+    private void refreshModsList() {
+        if (modsListContainer == null) return;
+        List<String> names = readModOrder();
+        if (selectedModName != null && !names.contains(selectedModName)) selectedModName = null;
+        modsListContainer.removeAllViews();
+        if (modsActionsRow != null) {
+            modsListContainer.addView(modsActionsRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        if (modsDeleteButton != null) {
+            boolean enabled = selectedModName != null;
+            modsDeleteButton.setEnabled(enabled);
+            modsDeleteButton.setAlpha(enabled ? 1f : 0.35f);
+        }
+        if (names.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(t("Belum ada mod. Impor file PATCH1.CPK untuk memulai.",
+                    "No mods installed. Import a PATCH1.CPK file to get started."));
+            empty.setTextColor(P5Theme.MUTED_TEXT);
+            empty.setTypeface(P5Theme.bodyRegular());
+            empty.setTextSize(13);
+            empty.setPadding(dp(8), dp(18), dp(8), dp(18));
+            modsListContainer.addView(empty);
+            return;
+        }
+        for (int i = 0; i < names.size(); i++) {
+            final String name = names.get(i);
+            final int index = i;
+            final boolean selected = name.equals(selectedModName);
+            P5Views.AngledRowLayout row = new P5Views.AngledRowLayout(this);
+            row.setHighlight(selected);
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setPadding(dp(4), 0, dp(8), 0);
+            TextView title = new TextView(this);
+            title.setText(name);
+            title.setTypeface(P5Theme.condensedBold());
+            title.setTextSize(15.5f);
+            title.setTextColor(P5Theme.PAPER_WHITE);
+            textCol.addView(title);
+            TextView priority = new TextView(this);
+            priority.setText(i == 0 ? t("PRIORIDAD MÁS ALTA", "HIGHEST PRIORITY")
+                    : t("PRIORIDAD " + (i + 1), "PRIORITY " + (i + 1)));
+            priority.setTypeface(P5Theme.bodyRegular());
+            priority.setTextSize(10.5f);
+            priority.setTextColor(P5Theme.MUTED_TEXT);
+            textCol.addView(priority);
+            row.addView(textCol, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            P5Views.SlashButton selectButton = new P5Views.SlashButton(
+                    this, selected ? t("ELEGIDO", "SELECTED") : t("ELEGIR", "SELECT"),
+                    selected, 34);
+            selectButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { selectMod(name); }
+            });
+            row.addView(selectButton, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)));
+            P5Views.SlashButton up = new P5Views.SlashButton(this, "↑", false, 34);
+            up.setEnabled(index > 0);
+            up.setAlpha(index > 0 ? 1f : 0.30f);
+            up.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { moveMod(name, -1); }
+            });
+            LinearLayout.LayoutParams arrowLp = new LinearLayout.LayoutParams(dp(38), dp(34));
+            arrowLp.leftMargin = dp(5);
+            row.addView(up, arrowLp);
+            P5Views.SlashButton down = new P5Views.SlashButton(this, "↓", false, 34);
+            down.setEnabled(index < names.size() - 1);
+            down.setAlpha(index < names.size() - 1 ? 1f : 0.30f);
+            down.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { moveMod(name, 1); }
+            });
+            LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(dp(38), dp(34));
+            downLp.leftMargin = dp(5);
+            row.addView(down, downLp);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { selectMod(name); }
+            });
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(6);
+            modsListContainer.addView(row, rowLp);
+        }
+    }
+
+    private void selectMod(String name) {
+        selectedModName = name;
+        refreshModsList();
+        if (controllerMode) { refreshControllerFocus(false); updateControllerHints(); }
+    }
+
+    private void moveMod(String name, int delta) {
+        List<String> names = readModOrder();
+        int index = names.indexOf(name);
+        int target = index + delta;
+        if (index < 0 || target < 0 || target >= names.size()) return;
+        java.util.Collections.swap(names, index, target);
+        if (!writeModOrder(names)) {
+            tell(t("Error", "Error"), t("No se pudo guardar el orden de mods.",
+                    "Could not save mod load order"));
+            return;
+        }
+        selectedModName = name;
+        refreshModsList();
+        if (controllerMode) { refreshControllerFocus(false); updateControllerHints(); }
+    }
+
+    private void beginModImport() {
+        if (!hasAccess()) { askAccess(); return; }
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(15);
+        input.setTextColor(P5Theme.PAPER_WHITE);
+        input.setHintTextColor(P5Theme.MUTED_TEXT);
+        input.setHint(t("Nombre del mod", "Mod name"));
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setSelectAllOnFocus(true);
+        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(P5Theme.P5_RED));
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCanceledOnTouchOutside(false);
+        P5Views.DialogFrameLayout frame = new P5Views.DialogFrameLayout(this);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        final int contentW = Math.min(dp(430), screenW - dp(96));
+        frame.addView(new P5Views.SectionHeaderView(this, t("Nombre del mod", "Mod Name"), ""),
+                new LinearLayout.LayoutParams(contentW, dp(42)));
+        TextView message = new TextView(this);
+        message.setText(t("Elige un nombre para la carpeta del mod.",
+                "Choose a name for this mod's folder."));
+        message.setTextColor(P5Theme.PAPER_WHITE);
+        message.setTypeface(P5Theme.bodyRegular());
+        message.setTextSize(13.5f);
+        message.setPadding(dp(4), dp(10), dp(4), dp(12));
+        frame.addView(message, new LinearLayout.LayoutParams(contentW, LinearLayout.LayoutParams.WRAP_CONTENT));
+        frame.addView(input, new LinearLayout.LayoutParams(contentW, dp(48)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        P5Views.SlashButton cancel = new P5Views.SlashButton(this, t("CANCELAR", "CANCEL"), false, 40);
+        P5Views.SlashButton next = new P5Views.SlashButton(this, t("CONTINUAR", "CONTINUE"), true, 40);
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+        cancelLp.rightMargin = dp(8);
+        actions.addView(cancel, cancelLp);
+        actions.addView(next, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)));
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                contentW, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = dp(14);
+        frame.addView(actions, actionsLp);
+
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                P5Feedback.cancel(Launcher.this);
+                dialog.dismiss();
+            }
+        });
+        next.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String name = input.getText().toString().trim();
+                if (!isValidModName(name)) {
+                    input.setError(t("Nombre no válido", "Invalid mod name"));
+                    return;
+                }
+                File destination = new File(modsDirectory(), name);
+                try {
+                    if (!destination.getCanonicalFile().getParentFile()
+                            .equals(modsDirectory().getCanonicalFile()) || destination.exists()) {
+                        input.setError(t("Ya existe un mod con ese nombre",
+                                "A mod with that name already exists"));
+                        return;
+                    }
+                } catch (Exception e) {
+                    input.setError(t("Ruta no válida", "Invalid path"));
+                    return;
+                }
+                pendingModName = name;
+                dialog.dismiss();
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                        "application/octet-stream", "application/x-cpk"});
+                startActivityForResult(pick, PICK_MOD_CPK);
+            }
+        });
+
+        final P5Views.SlashButton[] buttons = new P5Views.SlashButton[] {cancel, next};
+        final int[] focused = {1};
+        next.setControllerFocused(true);
+        dialog.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(android.content.DialogInterface d, int keyCode, android.view.KeyEvent event) {
+                if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+                if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                        || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    buttons[focused[0]].setControllerFocused(false);
+                    focused[0] = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
+                    buttons[focused[0]].setControllerFocused(true);
+                    P5Feedback.tick(Launcher.this);
+                    return true;
+                }
+                if (P5Views.isConfirmKey(keyCode)) {
+                    buttons[focused[0]].performClick();
+                    return true;
+                }
+                if (P5Views.isBackKey(keyCode)) {
+                    P5Feedback.cancel(Launcher.this);
+                    dialog.dismiss();
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        dialog.setContentView(frame);
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams windowLp = window.getAttributes();
+            windowLp.dimAmount = 0.72f;
+            window.setAttributes(windowLp);
+            window.setLayout(contentW + dp(52), WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
+        frame.playPopIn();
+        input.requestFocus();
+    }
+
+    private boolean isValidModName(String name) {
+        if (name == null || name.trim().isEmpty() || name.equals(".") || name.equals("..")) return false;
+        if (name.startsWith(".") || name.startsWith("_")) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '/' || c == '\\' || c == ':' || c < 0x20 || c == 0x7f) return false;
+        }
+        return true;
+    }
+
+    private String displayNameOf(Uri uri) {
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri,
+                    new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) return cursor.getString(column);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        String path = uri.getLastPathSegment();
+        if (path == null) return "";
+        int slash = path.lastIndexOf('/');
+        return slash >= 0 ? path.substring(slash + 1) : path;
+    }
+
+    private void importModCpk(Uri uri) {
+        String modName = pendingModName;
+        pendingModName = null;
+        if (!"PATCH1.CPK".equals(displayNameOf(uri))) {
+            tell(t("Archivo no válido", "Invalid File"),
+                    t("El archivo seleccionado debe llamarse exactamente PATCH1.CPK.",
+                            "The selected file must be named exactly PATCH1.CPK."));
+            return;
+        }
+        if (!isValidModName(modName)) return;
+        File root = modsDirectory();
+        File modDir = new File(root, modName);
+        File cpkDir = new File(modDir, "romfs/CPK");
+        File target = new File(cpkDir, "PATCH1.CPK");
+        File temp = new File(cpkDir, ".PATCH1.CPK.tmp");
+        try {
+            if (!modDir.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())
+                    || modDir.exists()) throw new java.io.IOException("Mod folder already exists or path is invalid");
+            if (!cpkDir.mkdirs() && !cpkDir.isDirectory())
+                throw new java.io.IOException("Could not create mod folder");
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(temp)) {
+                if (in == null) throw new java.io.IOException("Cannot open selected file");
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+                out.flush();
+            }
+            if (target.exists() || !temp.renameTo(target))
+                throw new java.io.IOException("Could not install PATCH1.CPK");
+            List<String> order = readModOrder();
+            order.remove(modName);
+            order.add(0, modName);
+            if (!writeModOrder(order)) throw new java.io.IOException("Could not save mod load order");
+            selectedModName = modName;
+            refreshModsList();
+            Toast.makeText(this, t("Mod importado", "Mod imported") + ": " + modName,
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            temp.delete();
+            tell(t("No se pudo importar", "Import Failed"), String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void confirmDeleteSelectedMod() {
+        final String name = selectedModName;
+        if (name == null || !isValidModName(name)) return;
+        P5Views.showMessageDialog(this,
+                "Delete Mod?",
+                "Are you sure you want to delete this mod? This action cannot be undone.",
+                "DELETE",
+                new Runnable() {
+                    @Override public void run() { deleteSelectedMod(name); }
+                },
+                null, null, "CANCEL");
+    }
+
+    private void deleteSelectedMod(String name) {
+        if (name == null || !name.equals(selectedModName)) return;
+        File root = modsDirectory();
+        File target = new File(root, name);
+        try {
+            if (!target.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())
+                    || !target.isDirectory()) throw new java.io.IOException("Mod folder is missing or path is invalid");
+            if (!deleteRecursively(target)) throw new java.io.IOException("Could not delete mod folder");
+            List<String> order = readModOrder();
+            order.remove(name);
+            if (!writeModOrder(order)) throw new java.io.IOException("Could not save mod load order");
+            selectedModName = null;
+            refreshModsList();
+            Toast.makeText(this, t("Mod eliminado", "Mod deleted") + ": " + name,
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            tell(t("No se pudo eliminar", "Delete Failed"), String.valueOf(e.getMessage()));
+        }
+    }
+
+    private boolean deleteRecursively(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) if (!deleteRecursively(child)) return false;
+        }
+        return !file.exists() || file.delete();
     }
 
     private void addOptionRow(LinearLayout parent, final Option o) {
@@ -1965,6 +2445,13 @@ public class Launcher extends Activity {
                     new String[] {t("PESTAÑAS", "TABS"), t("MENÚ", "MENU")});
             return;
         }
+        if (activeTab == TAB_MODS) {
+            controllerHintBar.setSplitHints(new String[] {"A", "Y"},
+                    new String[] {t("SELECCIONAR", "SELECT"), t("ELIMINAR", "DELETE")},
+                    new String[] {"LB / RB", backLbl, "START"},
+                    new String[] {t("PESTAÑAS", "TABS"), t("INICIO", "HOME"), t("JUGAR", "PLAY")});
+            return;
+        }
         List<P5Views.AngledRowLayout> rows = getInteractiveRows(activeTab);
         P5Views.AngledRowLayout row = (!rows.isEmpty() && focusedRowIdx >= 0 && focusedRowIdx < rows.size())
                 ? rows.get(focusedRowIdx) : null;
@@ -2150,6 +2637,10 @@ public class Launcher extends Activity {
             onControllerHorizontal(1);
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && activeTab == TAB_MODS) {
+            confirmDeleteSelectedMod();
+            return true;
+        }
         if (P5Views.isConfirmKey(keyCode)) {
             onControllerConfirm();
             return true;
@@ -2280,6 +2771,7 @@ public class Launcher extends Activity {
 
     void refresh() {
         load();
+        refreshModsList();
         if (!prefs().getBoolean("nx_log_default_on_v1", false)) {
             prefs().edit().putBoolean("nx_log_default_on_v1", true).apply();
             config.put("NX_ENABLE_LOG", "1");
@@ -2546,6 +3038,10 @@ public class Launcher extends Activity {
         }
         if (request == PICK_CPK) {
             importCpk(data.getData());
+            return;
+        }
+        if (request == PICK_MOD_CPK) {
+            importModCpk(data.getData());
             return;
         }
         try {

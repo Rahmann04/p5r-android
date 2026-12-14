@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -168,7 +169,8 @@ bool image_rel(const std::string& guest, std::string& rel) {
 // ---- mods (LayeredFS style) -----------------------------------------------------------------------------------
 // <data folder>/mods/<ModName>/romfs/<same path as in the game's RomFS>. A file there replaces the game's file of the
 // same path (or adds one). Folders whose name starts with '.' or '_' are ignored (rename to _Name to disable a mod).
-// Mods apply in alphabetical order; the last one wins. Paths are case sensitive on Android: copy the game's case.
+// Mods use mods/.load_order (highest priority first); the last root in g_mod_roots wins conflicts.
+// Without a load-order file, the previous alphabetical ordering is retained.
 // Callers hold g_fs.
 std::vector<fs::path> g_mod_roots;  // low priority first
 const nxi::GameImage::Entry kModDir{0, 0, true};
@@ -255,6 +257,55 @@ void scan_mods() {
 
     std::sort(found.begin(), found.end());
     found.erase(std::unique(found.begin(), found.end()), found.end());
+
+    // Reorder launcher-managed mods. The order file lists highest priority first,
+    // while mod_file() searches g_mod_roots in reverse.
+    fs::path order_file = root / ".load_order";
+    if (fs::is_regular_file(order_file, ec)) {
+        std::map<std::string, fs::path> managed;
+        std::vector<fs::path> other_roots;
+        for (const auto& mod_root : found) {
+            fs::path parent = mod_root.parent_path();
+            auto leaf_u8 = mod_root.filename().u8string();
+            std::string leaf(leaf_u8.begin(), leaf_u8.end());
+            if (parent.parent_path() == root && leaf == "romfs") {
+                auto name_u8 = parent.filename().u8string();
+                managed.emplace(std::string(name_u8.begin(), name_u8.end()), mod_root);
+            } else if (parent == root && leaf != "romfs" && leaf != "exefs") {
+                managed.emplace(leaf, mod_root);
+            } else {
+                other_roots.push_back(mod_root);
+            }
+        }
+
+        std::vector<fs::path> ordered;
+        ordered.insert(ordered.end(), other_roots.begin(), other_roots.end());
+        std::vector<std::string> priority;
+        std::ifstream order_stream(order_file);
+        std::string line;
+        while (std::getline(order_stream, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line[0] == '.' || line[0] == '_' ||
+                line.find('/') != std::string::npos || line.find('\\') != std::string::npos ||
+                line == "." || line == "..") {
+                continue;
+            }
+            priority.push_back(line);
+        }
+
+        // Reverse the persisted order so the highest-priority mod is searched first.
+        for (auto it = priority.rbegin(); it != priority.rend(); ++it) {
+            auto found_mod = managed.find(*it);
+            if (found_mod != managed.end()) {
+                ordered.push_back(found_mod->second);
+                managed.erase(found_mod);
+            }
+        }
+        // New folders not yet present in the order file remain active deterministically.
+        for (const auto& entry : managed) ordered.push_back(entry.second);
+        found = std::move(ordered);
+    }
+
     g_mod_roots = std::move(found);
     for (auto& r : g_mod_roots) log("fs: mod active: %s", r.string().c_str());
 
