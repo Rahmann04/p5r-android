@@ -2446,7 +2446,7 @@ public class Launcher extends Activity {
             return;
         }
         if (activeTab == TAB_MODS) {
-            controllerHintBar.setSplitHints(new String[] {"A", "Y"},
+            controllerHintBar.setSplitHints(new String[] {"A", "Y / □"},
                     new String[] {t("SELECCIONAR", "SELECT"), t("ELIMINAR", "DELETE")},
                     new String[] {"LB / RB", backLbl, "START"},
                     new String[] {t("PESTAÑAS", "TABS"), t("INICIO", "HOME"), t("JUGAR", "PLAY")});
@@ -2637,7 +2637,7 @@ public class Launcher extends Activity {
             onControllerHorizontal(1);
             return true;
         }
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && activeTab == TAB_MODS) {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X && activeTab == TAB_MODS) {
             confirmDeleteSelectedMod();
             return true;
         }
