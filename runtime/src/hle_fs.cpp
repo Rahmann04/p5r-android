@@ -489,22 +489,24 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         return lower_guest.size() >= n &&
                lower_guest.compare(lower_guest.size() - n, n, suffix) == 0;
     };
-    const bool amicitia_archive =
-        has_suffix("fldpack.pac") || has_suffix("atdngpack.pac") || has_suffix("dngpack.pac");
+    const bool amicitia_hook =
+        has_suffix("field/fldpack/etc/field.bf") ||
+        has_suffix("field/atdngpack/etc/at_dng.bf") ||
+        has_suffix("field/dngpack/etc/dungeon.bf");
     if (v) {  // served directly from memory (no std::tmpfile on Android)
         uint64_t h = g_next++;
         g_files[h] = std::make_shared<File>(v, guest);
         st<uint64_t>(c.x[0], h);
         note_open("OpenFile", guest, "virtual");
-        if (amicitia_archive)
-            log("amicitia: replacement archive opened from virtual RomFS: %s (%zu bytes)",
+        if (amicitia_hook)
+            log("amicitia: Switch hook opened from virtual RomFS: %s (%zu bytes)",
                 guest.c_str(), v->size());
         if (trace_fs()) log("fs: OpenFile(%s) -> virtual, %zu bytes", guest.c_str(), v->size());
         c.x[0] = kOk;
         return;
     }
-    if (amicitia_archive)
-        log("amicitia: WARNING archive request fell through to original filesystem: %s",
+    if (amicitia_hook)
+        log("amicitia: WARNING Switch hook request fell through to original filesystem: %s",
             guest.c_str());
     if (std::string rel; image_rel(guest, rel)) {  // the game image's RomFS: read only
         if (fs::path mp = mod_file(rel); !mp.empty()) {  // a mod's file replaces (or adds to) the game's

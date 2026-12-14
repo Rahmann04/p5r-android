@@ -843,28 +843,27 @@ void install_amicitia_menu() {
         return;
     }
 
-    struct ArchiveAsset { const char* romfs_path; const char* asset_path; };
-    static constexpr std::array<ArchiveAsset, 3> archives{{
-        {"FIELD/FLDPACK.PAC", "amicitia/romfs/FIELD/FLDPACK.PAC"},
-        {"FIELD/ATDNGPACK.PAC", "amicitia/romfs/FIELD/ATDNGPACK.PAC"},
-        {"FIELD/DNGPACK.PAC", "amicitia/romfs/FIELD/DNGPACK.PAC"},
+    // P5R Switch (PlatformType.New) uses loose RomFS hook files. These paths
+    // mirror ShrineFox's Switch builder output; no .PAC archives are registered.
+    static constexpr std::array<const char*, 3> hook_paths{{
+        "FIELD/FLDPACK/ETC/FIELD.BF",
+        "FIELD/ATDNGPACK/ETC/AT_DNG.BF",
+        "FIELD/DNGPACK/ETC/DUNGEON.BF",
     }};
-    std::array<std::string, archives.size()> archive_data;
-
-    // Validate every replacement archive and texture before changing the virtual RomFS.
-    for (size_t i = 0; i < archives.size(); ++i) {
+    std::array<std::string, hook_paths.size()> hook_data;
+    for (size_t i = 0; i < hook_paths.size(); ++i) {
 #if defined(__ANDROID__)
-        archive_data[i] = plat::read_asset_file(archives[i].asset_path);
+        hook_data[i] = plat::read_asset_file(std::string("amicitia/romfs/") + hook_paths[i]);
 #else
         const auto path = std::filesystem::u8path(plat::data_root()) /
-                          "amicitia" / "romfs" / archives[i].romfs_path;
+                          "amicitia" / "romfs" / hook_paths[i];
         std::ifstream file(path, std::ios::binary);
-        if (file) archive_data[i].assign(std::istreambuf_iterator<char>(file),
-                                         std::istreambuf_iterator<char>());
+        if (file) hook_data[i].assign(std::istreambuf_iterator<char>(file),
+                                      std::istreambuf_iterator<char>());
 #endif
-        if (archive_data[i].size() < 256) {
-            log("amicitia: replacement archive missing or invalid: %s; original game files retained",
-                archives[i].asset_path);
+        if (hook_data[i].size() < 256) {
+            log("amicitia: Switch hook missing or invalid: %s; original game files retained",
+                hook_paths[i]);
             return;
         }
     }
@@ -923,22 +922,15 @@ void install_amicitia_menu() {
         return;
     }
 
-    // Install only after all data has been read successfully, so invalid/missing
-    // Amicitia assets can never leave the game with a partially replaced archive set.
-    for (size_t i = 0; i < archives.size(); ++i) {
-        // Register both the RomFS-relative path and basename. Some game paths
-        // address PAK files through the mount root without the FIELD prefix.
-        add_virtual_file(archives[i].romfs_path, archive_data[i]);
-        const std::string basename =
-            std::filesystem::u8path(archives[i].romfs_path).filename().string();
-        add_virtual_file(basename, std::move(archive_data[i]));
-        log("amicitia: registered replacement archive %s (basename alias %s)",
-            archives[i].romfs_path, basename.c_str());
+    // Install only after every hook and texture has been loaded and validated.
+    for (size_t i = 0; i < hook_paths.size(); ++i) {
+        add_virtual_file(hook_paths[i], std::move(hook_data[i]));
+        log("amicitia: registered Switch loose hook %s", hook_paths[i]);
     }
     for (auto& asset : texture_files)
         add_virtual_file(asset.first, std::move(asset.second));
 
-    log("amicitia: native Switch trainer installed; field, Mementos and palace hooks plus %zu texture assets",
+    log("amicitia: original Switch trainer installed; three loose FlowScript hooks and %zu texture assets",
         texture_files.size());
 }
 

@@ -129,10 +129,10 @@ rm -rf "$out"
 mkdir -p "$out/lib/arm64-v8a" "$out/res"
 
 if [ "$game" = "p5r" ]; then
-    for menu_archive in FLDPACK.PAC ATDNGPACK.PAC DNGPACK.PAC; do
-        archive="$amicitia_assets/romfs/FIELD/$menu_archive"
-        if [ ! -s "$archive" ]; then
-            echo "ERROR: Amicitia Switch archive was not generated: $archive" >&2
+    for hook in FLDPACK/ETC/FIELD.BF ATDNGPACK/ETC/AT_DNG.BF DNGPACK/ETC/DUNGEON.BF; do
+        hook_file="$amicitia_assets/romfs/FIELD/$hook"
+        if [ ! -s "$hook_file" ]; then
+            echo "ERROR: Amicitia Switch loose hook was not generated: $hook_file" >&2
             exit 1
         fi
     done
@@ -184,7 +184,7 @@ fi
 
 "$bt/aapt2" link -o "$out/base.apk" -I "$jar" --manifest "$manifest" "${res_zips[@]}"
 
-# Pack the patched Amicitia Switch archives and original menu textures as APK assets.
+# Package Amicitia Switch loose RomFS hooks and menu textures as APK assets.
 # The runtime overlays them only after at least one valid P5R cheat entry is detected.
 if [ -d "$out/assets" ]; then
     (cd "$out" && zip -q -r base.apk assets/)

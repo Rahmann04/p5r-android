@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Build the original Amicitia P5R Switch trainer archives and texture assets.
+"""Build Amicitia P5R Switch loose RomFS hooks and texture assets.
 
-The trainer runs inside P5R's FlowScript VM. This script compiles the Switch
-hooks, patches the Royal PAK archives, and packages the original menu textures.
-No game files supplied by the player are modified.
+The Switch builder uses PlatformType.New: compiled .BF hooks are emitted as
+loose files under FIELD/<PACK>/ETC, never repacked into source .PAC archives.
 """
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from amicitia_pak import read_pak, write_pak, self_test as pak_self_test
+from amicitia_pak import read_pak, self_test as pak_self_test
 
 AMICITIA_REPO = "https://github.com/ShrineFox/Persona-5-Mod-Menu.git"
 AMICITIA_COMMIT = "10cb31e5135a1685a753999fbde71a1b61fe66cc"
@@ -177,35 +176,38 @@ def build(output: Path) -> None:
                 "-Encoding", "P5R_EFIGS", "-Library", "P5R"
             ], cwd=compiler_out)
 
-            source_archive = amicitia / "Assets" / "Royal" / "field" / archive_name
-            version, endian, name_size, entries = read_pak(source_archive.read_bytes())
-            replacements = 0
+            # PlatformType.New (Switch) emits loose .BF files, not repacked .PAC archives.
+            pack_dir = {
+                "fldPack.pac": "FLDPACK",
+                "atDngPack.pac": "ATDNGPACK",
+                "dngPack.pac": "DNGPACK",
+            }[archive_name]
+            destination = destination_dir / pack_dir / "ETC" / output_name
+            destination.parent.mkdir(parents=True, exist_ok=True)
             compiled_bytes = compiled.read_bytes()
-            for index, (entry_name, payload) in enumerate(entries):
-                if PurePosixPath(entry_name.replace("\\", "/")).name.lower() == script_name:
-                    entries[index] = (entry_name, compiled_bytes)
-                    replacements += 1
-            if replacements != 1:
-                raise RuntimeError(
-                    f"Expected exactly one {script_name} entry in {archive_name}, found {replacements}"
-                )
-
-            packed = write_pak(version, endian, name_size, entries)
-            _, _, _, verified_entries = read_pak(packed)
-            verified = [payload for name, payload in verified_entries
-                        if PurePosixPath(name.replace("\\", "/")).name.lower() == script_name]
-            if len(verified) != 1 or not verified[0].startswith(compiled_bytes):
-                raise RuntimeError(f"Repacked {archive_name} failed verification")
-            destination = destination_dir / archive_name.upper()
-            destination.write_bytes(packed)
-            print(f"Amicitia Switch archive ready: {destination} ({len(packed)} bytes)")
+            shutil.copy2(compiled, destination)
+            if destination.read_bytes() != compiled_bytes:
+                raise RuntimeError(f"Switch loose hook failed verification: {destination}")
+            print(f"Amicitia Switch hook ready: {destination} ({destination.stat().st_size} bytes)")
 
         # The original Switch package also ships the menu's custom DDS texture files.
         texture_root = amicitia / "Assets" / "test"
         if not texture_root.is_dir():
             raise FileNotFoundError(f"Missing Amicitia texture assets: {texture_root}")
-        texture_output = output / "romfs" / "test"
-        shutil.copytree(texture_root, texture_output, dirs_exist_ok=True)
+        # Match the upstream Switch builder, which uppercases every output path.
+        texture_output = output / "romfs" / "TEST"
+        texture_paths_seen: set[str] = set()
+        for source in sorted(texture_root.rglob("*")):
+            if not source.is_file():
+                continue
+            relative = Path(*(part.upper() for part in source.relative_to(texture_root).parts))
+            target = texture_output / relative
+            key = relative.as_posix()
+            if key in texture_paths_seen:
+                raise RuntimeError(f"Texture path collision after Switch uppercasing: {key}")
+            texture_paths_seen.add(key)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
         texture_paths = sorted(
             path.relative_to(output / "romfs").as_posix()
             for path in texture_output.rglob("*") if path.is_file()
@@ -220,7 +222,7 @@ def build(output: Path) -> None:
             f"Amicitia source: {AMICITIA_COMMIT}\n"
             f"Atlus Script Tools: {COMPILER_COMMIT}\n"
             "Target: Persona 5 Royal Nintendo Switch, FlowScript V3BE, P5R_EFIGS\n"
-            "Patched archives: FLDPACK.PAC, ATDNGPACK.PAC, DNGPACK.PAC\n"
+            "Loose Switch hooks: FIELD/FLDPACK/ETC/FIELD.BF, FIELD/ATDNGPACK/ETC/AT_DNG.BF, FIELD/DNGPACK/ETC/DUNGEON.BF\n"
             f"Texture assets: {len(texture_paths)}\n",
             encoding="utf-8"
         )
