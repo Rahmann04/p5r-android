@@ -247,8 +247,7 @@ fs::path find_case_insensitive(const fs::path& base, const std::string& rel) {
         }
         if (!found) return {};
     }
-    return current;
-}
+    return current;}
 
 void scan_mods() {
     g_mod_roots.clear();
@@ -427,7 +426,9 @@ std::vector<std::string> mod_cpk_guest_paths() {
     std::lock_guard lk(g_fs);
     std::vector<std::string> paths;
     std::unordered_map<std::string, bool> seen;
-    for (const auto& root : g_mod_roots) {
+    // CRI searches equal-priority binds in bind order: highest-priority mods must bind first.
+    for (auto it = g_mod_roots.rbegin(); it != g_mod_roots.rend(); ++it) {
+        const auto& root = *it;
         fs::path cpk = find_case_insensitive(root, "CPK/PATCH1.CPK");
         if (cpk.empty()) continue;
         fs::path rel = cpk.lexically_relative(data_root());
@@ -440,7 +441,7 @@ std::vector<std::string> mod_cpk_guest_paths() {
         if (!seen.emplace(key, true).second) continue;
         std::string guest = "sd:/" + utf8(rel);
         for (char& ch : guest) if (ch == '\\') ch = '/';
-        paths.push_back(std::move(guest));  // g_mod_roots is low-to-high priority: later binds win.
+        paths.push_back(std::move(guest));  // highest-to-lowest priority: first bind wins.
     }
     return paths;
 }
@@ -497,8 +498,7 @@ void cpk_bind_hook(CPU& c) {
     const size_t first = game_patch_cpk_exists() ? 0 : 1;  // if absent, the first mod was opened as the seed archive.
     size_t guest_bytes = 0;
     for (size_t i = first; i < paths.size(); ++i) guest_bytes += paths[i].size() + 1;
-    if (guest_bytes) {
-        // Guest CRI code cannot dereference std::string::c_str() from the host heap. Copy all paths into guest memory.
+    if (guest_bytes) {        // Guest CRI code cannot dereference std::string::c_str() from the host heap. Copy all paths into guest memory.
         const uint64_t guest_buffer = kernel_alloc(guest_bytes, 8);
         size_t offset = 0;
         for (size_t i = first; i < paths.size(); ++i) {
@@ -747,8 +747,7 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         note_open("OpenFile", guest, p.empty() ? "unknown mount" : "not found");
         if (trace_fs()) log("fs: OpenFile(%s) not found", guest.c_str());
         c.x[0] = kPathNotFound;
-        return;
-    }
+        return;    }
     FILE* f = plat::fopen_utf8(utf8(p), (mode & 2) ? "r+b" : "rb");
     if (!f) {
         note_open("OpenFile", guest, "the host could not open it");
@@ -997,126 +996,3 @@ void MountCacheStorage(CPU& c) {  // (name, int index)
     mount(cstr(c.x[0]), data_root() / "user" / ("cache" + std::to_string(int(c.x[1]))));
     c.x[0] = kOk;
 }
-
-// ---- SDK 16 additions (Super Mario Bros. Wonder) ---------------------------------------------------------------
-// MountRom(name) without a cache buffer, and ReadFile(size_t* out, FileHandle, s64, void*, size_t, const ReadOption&)
-// are the older calls with one argument less / more: the same functions serve them.
-
-void IsSaveDataExisting(CPU& c) { c.x[0] = 1; }  // (const account::Uid&) -> bool: EnsureSaveData made it
-
-void SetFileSize(CPU& c) {  // (FileHandle, s64 size)
-    auto file = open_file(c.x[0]);
-    if (!file) {
-        c.x[0] = kTargetNotFound;
-        return;
-    }
-    std::lock_guard lk(g_fs);
-    if (!file->f) {  // the game image is read only
-        c.x[0] = kTargetNotFound;
-        return;
-    }
-    std::fflush(file->f);
-#if defined(_WIN32)
-    bool ok = _chsize_s(_fileno(file->f), int64_t(c.x[1])) == 0;
-#else
-    bool ok = ftruncate(fileno(file->f), off_t(c.x[1])) == 0;
-#endif
-    c.x[0] = ok ? kOk : kPathNotFound;
-}
-
-void DeleteDirectoryRecursively(CPU& c) {
-    std::lock_guard lk(g_fs);
-    fs::path p = resolve(cstr(c.x[0]));
-    std::error_code ec;
-    if (p.empty() || !fs::is_directory(p, ec)) {
-        c.x[0] = kPathNotFound;
-        return;
-    }
-    fs::remove_all(p, ec);
-    c.x[0] = ec ? kPathNotFound : kOk;
-}
-
-}  // namespace
-
-NX_HLE("_ZN2nn2fs22QueryMountRomCacheSizeEPm", QueryMountRomCacheSize);
-NX_HLE("_ZN2nn2fs8MountRomEPKcPvm", MountRom);
-NX_HLE("_ZN2nn2fs14EnsureSaveDataERKNS_7account3UidE", EnsureSaveData);
-NX_HLE("_ZN2nn2fs13MountSaveDataEPKcRKNS_7account3UidE", MountSaveData);
-NX_HLE("_ZN2nn2fs7UnmountEPKc", Unmount);
-NX_HLE("_ZN2nn2fs10DeleteFileEPKc", DeleteFile);
-NX_HLE("_ZN2nn2fs10CreateFileEPKcl", CreateFile);
-NX_HLE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", OpenFile);
-NX_HLE("_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE", GetFileSize);
-NX_HLE("_ZN2nn2fs15CreateDirectoryEPKc", CreateDirectory);
-NX_HLE("_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc", GetEntryType);
-NX_HLE("_ZN2nn2fs9CloseFileENS0_10FileHandleE", CloseFile);
-NX_HLE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", ReadFileOut);
-NX_HLE("_ZN2nn2fs8ReadFileENS0_10FileHandleElPvm", ReadFile);
-NX_HLE("_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE", WriteFile);
-NX_HLE("_ZN2nn2fs9FlushFileENS0_10FileHandleE", FlushFile);
-NX_HLE("_ZN2nn2fs25EnableGlobalFileDataCacheEPvm", EnableGlobalFileDataCache);
-NX_HLE("_ZN2nn2fs26DisableGlobalFileDataCacheEv", DisableGlobalFileDataCache);
-NX_HLE("_ZN2nn2fs6CommitEPKc", Commit);
-NX_HLE("_ZN2nn2fs13OpenDirectoryEPNS0_15DirectoryHandleEPKci", OpenDirectory);
-NX_HLE("_ZN2nn2fs13ReadDirectoryEPlPNS0_14DirectoryEntryENS0_15DirectoryHandleEl", ReadDirectory);
-NX_HLE("_ZN2nn2fs14CloseDirectoryENS0_15DirectoryHandleE", CloseDirectory);
-NX_HLE("_ZN2nn2fs22GetDirectoryEntryCountEPlNS0_15DirectoryHandleE", GetDirectoryEntryCount);
-NX_HLE("_ZN2nn2fs20OpenCacheStorageListEPNS0_22CacheStorageListHandleE", OpenCacheStorageList);
-NX_HLE("_ZN2nn2fs20ReadCacheStorageListEPiPNS0_16CacheStorageInfoENS0_22CacheStorageListHandleEi", ReadCacheStorageList);
-NX_HLE("_ZN2nn2fs21CloseCacheStorageListENS0_22CacheStorageListHandleE", CloseCacheStorageList);
-NX_HLE("_ZN2nn2fs18CreateCacheStorageEill", CreateCacheStorage);
-NX_HLE("_ZN2nn2fs18DeleteCacheStorageEi", DeleteCacheStorage);
-NX_HLE("_ZN2nn2fs17MountCacheStorageEPKci", MountCacheStorage);
-NX_HLE("_ZN2nn2fs8MountRomEPKc", MountRom);
-NX_HLE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvmRKNS0_10ReadOptionE", ReadFileOut);
-NX_HLE("_ZN2nn2fs18IsSaveDataExistingERKNS_7account3UidE", IsSaveDataExisting);
-NX_HLE("_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl", SetFileSize);
-NX_HLE("_ZN2nn2fs26DeleteDirectoryRecursivelyEPKc", DeleteDirectoryRecursively);
-
-void log_recent_files() {
-    std::unique_lock lk(g_recent_lock, std::try_to_lock);
-    if (!lk.owns_lock()) return;
-    log("  last file opens (newest last; thread = host thread id):");
-    for (uint64_t k = 0; k < kRecentOps; k++) {
-        const RecentOp& r = g_recent[(g_recent_seq + k) % kRecentOps];
-        if (r.seq) log("    #%llu thread %lld  %s", (unsigned long long)r.seq, (long long)r.thread, r.text);
-    }
-}
-
-void add_virtual_file(const std::string& path, std::string data) {
-    std::lock_guard lk(g_fs);
-    g_virtual[virtual_key(fs::u8path(path))] = std::move(data);
-}
-
-std::string read_game_file(const std::string& relative_to_romfs) {
-    {
-        std::lock_guard lk(g_fs);
-        if (fs::path mp = mod_file(game_image_path(relative_to_romfs)); !mp.empty()) {
-            if (FILE* f = plat::fopen_utf8(utf8(mp), "rb")) {
-                std::string s;
-                char buf[65536];
-                size_t n;
-                while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) s.append(buf, n);
-                std::fclose(f);
-                return s;
-            }
-        }
-    }
-    if (const nxi::GameImage* img = game_image()) {
-        const nxi::GameImage::Entry* e = img->find(game_image_path(relative_to_romfs));
-        if (!e || e->dir) return {};
-        std::string s(size_t(e->size), '\0');
-        s.resize(size_t(img->read(*e, 0, s.data(), e->size)));
-        return s;
-    }
-    FILE* f = plat::fopen_utf8(utf8(data_root() / "extract" / "romfs" / fs::u8path(relative_to_romfs)), "rb");
-    if (!f) return {};
-    std::string s;
-    char buf[65536];
-    size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) s.append(buf, n);
-    std::fclose(f);
-    return s;
-}
-
-}  // namespace nx
