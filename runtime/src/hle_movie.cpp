@@ -771,9 +771,16 @@ void DecoderStart(CPU& c) {
             input_event = d->events[kInputAvailable];
 #if defined(__ANDROID__)
             if (d->codec && AMediaCodec_start(d->codec) != AMEDIA_OK) {
-                log("movie: the VP9 decoder did not start: black frames");
+                log("movie: the primary VP9 decoder did not start; trying software VP9");
                 AMediaCodec_delete(d->codec);
-                d->codec = nullptr;
+                d->codec = make_codec(*d, true);
+                if (!d->codec || AMediaCodec_start(d->codec) != AMEDIA_OK) {
+                    if (d->codec) AMediaCodec_delete(d->codec);
+                    d->codec = nullptr;
+                    log("movie: software VP9 did not start: black frames");
+                } else {
+                    log("movie: switched to software VP9 after start failure");
+                }
             }
 #endif
             g_pump_cv.notify_all();
