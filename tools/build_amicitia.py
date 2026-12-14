@@ -127,6 +127,7 @@ def build(output: Path) -> None:
         compiler_out = temp / "compiler"
         checkout(AMICITIA_REPO, AMICITIA_COMMIT, amicitia)
         checkout(COMPILER_REPO, COMPILER_COMMIT, compiler_source)
+        patch_compiler_terminal_label(compiler_source)
 
         hook_specs = (
             ("field.flow", "fldPack.pac", "field.bf", "FIELD.BF"),
