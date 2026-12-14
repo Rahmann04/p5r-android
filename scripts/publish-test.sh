@@ -39,7 +39,11 @@ if [[ -z "$MESSAGE" ]]; then
   exit 1
 fi
 
-git switch test
+if git show-ref --verify --quiet refs/heads/test; then
+  git switch test
+else
+  git switch --track -c test "$TARGET"
+fi
 git reset --hard "$TARGET"
 
 # Replace the index and tracked working tree with the exact development snapshot.
