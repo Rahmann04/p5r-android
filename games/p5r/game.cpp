@@ -9,6 +9,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
 #include <string>
 #include <mutex>
 #include <thread>
@@ -687,6 +692,149 @@ void cull_job_hook(CPU& c) {
     }
 }
 
+
+
+// Atmosphere-style P5R cheats in <data>/mods/cheats/*.txt. Only direct writes used by this file's
+// ordinary cheat blocks are applied; Restore Code and the conflicting 30/60 FPS pointer-chain blocks
+// are intentionally excluded. The port has its own FPS controller.
+struct CheatWrite {
+    uint32_t offset;
+    uint64_t value;
+    uint8_t size;
+};
+
+bool cheat_hex(const std::string& token, uint64_t& value) {
+    try {
+        size_t used = 0;
+        value = std::stoull(token, &used, 16);
+        return used == token.size();
+    } catch (...) {
+        return false;
+    }
+}
+
+void load_and_apply_cheats() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::u8path(plat::data_root()) / "mods" / "cheats";
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) {
+        log("cheats: folder not found: %s", dir.string().c_str());
+        return;
+    }
+
+    const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
+    if (!main) {
+        log("cheats: main module is not available");
+        return;
+    }
+
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file(ec)) continue;
+        std::string ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return char(std::tolower(c)); });
+        if (ext == ".txt") files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+
+    size_t total_applied = 0;
+    size_t matching_files = 0;
+    for (const fs::path& path : files) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            log("cheats: cannot read %s", path.string().c_str());
+            continue;
+        }
+
+        std::string contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        std::string identity = contents;
+        std::transform(identity.begin(), identity.end(), identity.begin(),
+                       [](unsigned char c) { return char(std::toupper(c)); });
+        if (identity.find("TID=01005CA01580E000") == std::string::npos ||
+            identity.find("BID=708BCACA873EA32B") == std::string::npos) {
+            log("cheats: skipped %s (Title ID or Build ID mismatch)", path.filename().string().c_str());
+            continue;
+        }
+
+        matching_files++;
+        std::vector<CheatWrite> writes;
+        std::string line, section;
+        bool skip_section = false;
+        std::istringstream input(contents);
+        size_t unsupported = 0;
+        while (std::getline(input, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+                line.pop_back();
+            size_t first = line.find_first_not_of(" \t");
+            if (first == std::string::npos) continue;
+            line.erase(0, first);
+
+            if (line.front() == '[' && line.back() == ']') {
+                section = line;
+                std::string lower = section;
+                std::transform(lower.begin(), lower.end(), lower.begin(),
+                               [](unsigned char c) { return char(std::tolower(c)); });
+                skip_section = lower.find("restore code") != std::string::npos ||
+                               lower.find("fps") != std::string::npos;
+                continue;
+            }
+            if (skip_section || section.empty() || line.front() == '#') continue;
+
+            std::istringstream words(line);
+            std::vector<std::string> fields;
+            std::string field;
+            while (words >> field) fields.push_back(field);
+            if (fields.size() < 3) continue;
+
+            uint64_t command = 0, offset = 0, value1 = 0, value2 = 0;
+            if (!cheat_hex(fields[0], command) || !cheat_hex(fields[1], offset) ||
+                !cheat_hex(fields[2], value1) || offset > UINT32_MAX || value1 > UINT32_MAX) {
+                unsupported++;
+                continue;
+            }
+
+            const uint32_t type = uint32_t(command) & 0xFF000000u;
+            if (type == 0x02000000u) {
+                writes.push_back({uint32_t(offset), uint16_t(value1), 2});
+            } else if (type == 0x04000000u) {
+                writes.push_back({uint32_t(offset), uint32_t(value1), 4});
+            } else if (type == 0x08000000u && fields.size() >= 4 &&
+                       cheat_hex(fields[3], value2) && value2 <= UINT32_MAX) {
+                writes.push_back({uint32_t(offset), (value1 << 32) | value2, 8});
+            } else {
+                unsupported++;
+            }
+        }
+
+        size_t applied = 0;
+        for (const CheatWrite& write : writes) {
+            const uint64_t addr = g_main_base + write.offset;
+            if (addr < g_main_base || module_at(addr) != main ||
+                module_at(addr + write.size - 1) != main) {
+                log("cheats: rejected out-of-module write %08x in %s", write.offset,
+                    path.filename().string().c_str());
+                continue;
+            }
+            const VmInfo vm = vm_query(addr);
+            if (vm.state == kMemFree || vm.state == kMemInaccessible) {
+                log("cheats: rejected unmapped write %08x in %s", write.offset,
+                    path.filename().string().c_str());
+                continue;
+            }
+            write_guest_memory(addr, &write.value, write.size);
+            applied++;
+        }
+
+        total_applied += applied;
+        log("cheats: %s matched; applied %zu writes%s", path.filename().string().c_str(), applied,
+            unsupported ? "; unsupported instructions skipped" : "");
+    }
+
+    log("cheats: %zu matching file(s), %zu memory writes applied", matching_files, total_applied);
+}
+
 }  // namespace
 
 NX_HLE("fputs", fputs_logged);
@@ -728,14 +876,20 @@ void game::after_init() {
     setenv("NX_HUD_KEEP_ALPHA", "1", 0);
 #endif
     const LoadedModule* m = module_at(find_symbol("nnMain"));
-    if (m && (g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook))) {
+    if (m) {
         g_main_base = m->base;
-        const char* dc = std::getenv("NX_P5R_DIST_CULL");
-        if ((std::getenv("NX_P5R_CULL_CHECK") || (dc && dc[0] == '1')) &&
-            !(g_cull_job = hook_function(m->base + 0xab0f50, cull_job_hook)))
-            log("p5r: the culling job could not be hooked");
+        g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook);
+        if (g_interval_setter) {
+            const char* dc = std::getenv("NX_P5R_DIST_CULL");
+            if ((std::getenv("NX_P5R_CULL_CHECK") || (dc && dc[0] == '1')) &&
+                !(g_cull_job = hook_function(m->base + 0xab0f50, cull_job_hook)))
+                log("p5r: the culling job could not be hooked");
+        } else {
+            log("p5r: frame interval setter not found; keeping the game's own 30 fps");
+        }
+        load_and_apply_cheats();
     } else {
-        log("p5r: nnMain or the frame interval setter not found: the game's own 30 fps");
+        log("p5r: nnMain not found; cheats were not loaded");
     }
 }
 static constexpr const char* kPerfBuildTag = "0.5.13-c8.1";

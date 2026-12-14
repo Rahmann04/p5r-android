@@ -1,11 +1,15 @@
 // Guest address space on the host: fixed reserved ranges, commit on demand, and a Horizon-style memory map
 // for svcQueryMemory.
+#include <cstring>
 #include <map>
 #include <mutex>
 
 #include <nx/runtime.h>
 
 #include "platform.h"
+#if NX_NCE
+#include "nce/nce.h"
+#endif
 
 namespace nx {
 
@@ -123,6 +127,19 @@ bool commit(uint64_t addr, uint64_t size) {
 
 void decommit(uint64_t addr, uint64_t size) {
     plat::decommit(addr, size);
+}
+
+void write_guest_memory(uint64_t addr, const void* data, size_t size) {
+    if (!data || !size) return;
+    if (vm_query(addr).perm & 4) {
+#if NX_NCE
+        nce::write_code(addr, data, size);
+#else
+        std::memcpy(reinterpret_cast<void*>(addr), data, size);
+#endif
+    } else {
+        std::memcpy(reinterpret_cast<void*>(addr), data, size);
+    }
 }
 
 uint64_t kernel_alloc(uint64_t size, uint64_t align) {
