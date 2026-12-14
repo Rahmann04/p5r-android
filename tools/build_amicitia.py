@@ -85,6 +85,30 @@ def preprocess_msg(path: Path) -> None:
     path.write_text("\n".join(output), encoding="utf-16")
 
 
+def patch_compiler_terminal_label(compiler_source: Path) -> None:
+    # A valid FlowScript label can point just past the final instruction in a
+    # procedure. The upstream serializer only records instruction indices
+    # while iterating actual instructions, so it misses this terminal boundary
+    # and fails when it serializes the label. Map that boundary to the next
+    # binary instruction index before writing the procedure's labels.
+    source_path = compiler_source / "Source" / "AtlusScriptLibrary" / "FlowScriptLanguage" / "FlowScript.cs"
+    source = source_path.read_text(encoding="utf-8-sig")
+    anchor = "            // Convert labels in procedure after the instructions to remap the instruction indices\n"
+    insertion = (
+        "            // A label may point immediately after the final instruction.\n"
+        "            foreach (var label in procedure.Labels)\n"
+        "            {\n"
+        "                if (!procedureInstructionListIndexToBinaryIndexMap.ContainsKey(label.InstructionIndex))\n"
+        "                    procedureInstructionListIndexToBinaryIndexMap[label.InstructionIndex] = instructionBinaryIndex;\n"
+        "            }\n\n"
+        + anchor
+    )
+    if source.count(anchor) != 1:
+        raise RuntimeError("AtlusScriptCompiler terminal-label patch did not match the pinned source")
+    source_path.write_text(source.replace(anchor, insertion), encoding="utf-8")
+
+
+
 def build(output: Path) -> None:
     pak_self_test()
     for tool in ("git", "dotnet"):
