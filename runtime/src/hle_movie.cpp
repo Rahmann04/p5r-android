@@ -177,6 +177,7 @@ struct Decoder {
     std::string codec_name;
     bool is_planar = false;
     bool codec_is_software = false;
+    bool picture_decoded = false;
     bool has_planes = false;
     uint32_t plane_off[3] = {}, plane_col[3] = {}, plane_row[3] = {};
     bool eos_sent = false;   // the game's end of stream went to the codec
@@ -213,6 +214,7 @@ struct Decoder {
 #if defined(__ANDROID__)
         to_codec.clear();
         replay.clear();
+        picture_decoded = false;
         eos_sent = codec_eos = false;
 #endif
     }
@@ -435,7 +437,7 @@ bool pump(Decoder& d, int64_t wait_us) {
         d.win.decoded++;
         AMediaCodec_releaseOutputBuffer(d.codec, size_t(o), false);
         const bool eos = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-        if (eos && info.size <= 0 && d.decoded == 0 && !d.codec_is_software &&
+        if (eos && info.size <= 0 && !d.picture_decoded && !d.codec_is_software &&
             fallback_to_software(d)) {
             if (!d.codec) return true;
             any = false;
@@ -445,7 +447,10 @@ bool pump(Decoder& d, int64_t wait_us) {
         d.outputs[slot] = {info.presentationTimeUs, eos ? kEndOfStream : 0u, true};
         d.ready.push_back(slot);
         d.decoded += info.size > 0;
-        if (info.size > 0) d.replay.clear();
+        if (info.size > 0) {
+            d.picture_decoded = true;
+            d.replay.clear();
+        }
         any = true;
     }
     const uint64_t pump_to = plat::monotonic_ns();
@@ -522,7 +527,7 @@ AMediaCodec* make_codec(Decoder& d, bool software_only) {
 // Keeping the startup packets lets the software decoder begin from the same stream position. If no software
 // decoder can start, preserve the existing timestamped black-frame fallback instead of ending the movie.
 bool fallback_to_software(Decoder& d) {
-    if (!d.codec || d.codec_is_software || d.decoded != 0 || d.replay.empty()) return false;
+    if (!d.codec || d.codec_is_software || d.picture_decoded || d.replay.empty()) return false;
 
     log("movie: hardware VP9 failed before first picture; trying software VP9");
     AMediaCodec_stop(d.codec);
@@ -860,7 +865,7 @@ void DecoderSendInputBufferForDecode(CPU& c) {
             size_t n = std::min<size_t>(size_t(std::max<int64_t>(0, int64_t(c.x[3]))),
                                         d->inputs[index].size() - std::min<size_t>(d->inputs[index].size(), size_t(c.x[2])));
             Decoder::Input input{std::vector<uint8_t>(src, src + n), pts, flags & kEndOfStream};
-            if (!d->codec_is_software && d->decoded == 0) d->replay.push_back(input);
+            if (!d->codec_is_software && !d->picture_decoded) d->replay.push_back(input);
             d->to_codec.push_back(std::move(input));
             d->eos_sent |= (flags & kEndOfStream) != 0;
             const uint64_t t0 = plat::monotonic_ns();
