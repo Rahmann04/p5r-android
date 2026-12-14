@@ -178,6 +178,10 @@ struct Decoder {
     bool is_planar = false;
     bool codec_is_software = false;
     bool picture_decoded = false;
+    uint64_t first_input_ns = 0;
+    size_t replay_bytes = 0;
+    bool replay_overflow = false;
+    bool startup_timeout_logged = false;
     bool has_planes = false;
     uint32_t plane_off[3] = {}, plane_col[3] = {}, plane_row[3] = {};
     bool eos_sent = false;   // the game's end of stream went to the codec
@@ -215,6 +219,10 @@ struct Decoder {
         to_codec.clear();
         replay.clear();
         picture_decoded = false;
+        first_input_ns = 0;
+        replay_bytes = 0;
+        replay_overflow = false;
+        startup_timeout_logged = false;
         eos_sent = codec_eos = false;
 #endif
     }
@@ -222,6 +230,8 @@ struct Decoder {
 
 #if defined(__ANDROID__)
 constexpr int32_t kColorI420 = 19, kColorNV12 = 21, kColorFlexible = 0x7F420888, kColorQcom32m = 0x7FA30C04;
+constexpr uint64_t kMovieStartupTimeoutNs = 1'500'000'000ull;
+constexpr size_t kMovieReplayLimit = 8u * 1024u * 1024u;
 
 // The codec's picture (color format `color`, rows of `stride` bytes, `rows` rows per plane) into tight NV12 of the
 // video's size, from the crop origin. I420 is interleaved; every other format is taken as semi-planar (NV12 and the
@@ -450,8 +460,22 @@ bool pump(Decoder& d, int64_t wait_us) {
         if (info.size > 0) {
             d.picture_decoded = true;
             d.replay.clear();
+            d.replay_bytes = 0;
         }
         any = true;
+    }
+    // Some device codecs accept the first packet but return TRY_AGAIN_LATER forever.
+    // Treat a prolonged absence of the first picture as a startup failure.
+    const uint64_t now = plat::monotonic_ns();
+    if (!d.picture_decoded && !d.codec_is_software && d.first_input_ns &&
+        now - d.first_input_ns >= kMovieStartupTimeoutNs && !d.startup_timeout_logged) {
+        d.startup_timeout_logged = true;
+        log("movie: hardware VP9 produced no first picture within %.0f ms; trying software VP9",
+            double(kMovieStartupTimeoutNs) / 1e6);
+        if (fallback_to_software(d)) {
+            if (d.codec) return pump(d, 0) || any;
+            return true;
+        }
     }
     const uint64_t pump_to = plat::monotonic_ns();
     const uint64_t pump_ns = pump_to - pump_from;
@@ -527,7 +551,7 @@ AMediaCodec* make_codec(Decoder& d, bool software_only) {
 // Keeping the startup packets lets the software decoder begin from the same stream position. If no software
 // decoder can start, preserve the existing timestamped black-frame fallback instead of ending the movie.
 bool fallback_to_software(Decoder& d) {
-    if (!d.codec || d.codec_is_software || d.picture_decoded || d.replay.empty()) return false;
+    if (!d.codec || d.codec_is_software || d.picture_decoded || d.replay.empty() || d.replay_overflow) return false;
 
     log("movie: hardware VP9 failed before first picture; trying software VP9");
     AMediaCodec_stop(d.codec);
@@ -873,7 +897,18 @@ void DecoderSendInputBufferForDecode(CPU& c) {
             size_t n = std::min<size_t>(size_t(std::max<int64_t>(0, int64_t(c.x[3]))),
                                         d->inputs[index].size() - std::min<size_t>(d->inputs[index].size(), size_t(c.x[2])));
             Decoder::Input input{std::vector<uint8_t>(src, src + n), pts, flags & kEndOfStream};
-            if (!d->codec_is_software && !d->picture_decoded) d->replay.push_back(input);
+            if (!d->codec_is_software && !d->picture_decoded && !d->replay_overflow) {
+                if (n <= kMovieReplayLimit - std::min(d->replay_bytes, kMovieReplayLimit)) {
+                    d->replay_bytes += n;
+                    d->replay.push_back(input);
+                } else {
+                    d->replay.clear();
+                    d->replay_bytes = 0;
+                    d->replay_overflow = true;
+                    log("movie: startup replay exceeded %zu bytes; software restart disabled for this stream", kMovieReplayLimit);
+                }
+            }
+            if (!d->first_input_ns) d->first_input_ns = plat::monotonic_ns();
             d->to_codec.push_back(std::move(input));
             d->eos_sent |= (flags & kEndOfStream) != 0;
             const uint64_t t0 = plat::monotonic_ns();
