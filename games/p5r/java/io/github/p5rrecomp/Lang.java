@@ -14,7 +14,6 @@ final class Lang {
     // The columns of the table, after the English key.
     private static final String[] COLUMNS = {"fr", "de", "it", "pt", "ja", "ko", "zh-Hans", "zh-Hant"};
     private static final Map<String, String[]> TABLE = new HashMap<>();
-    private static final Map<String, String> INDONESIAN = new HashMap<>();
     private static final String DEVICE = device();
 
     private Lang() {}
@@ -29,7 +28,7 @@ final class Lang {
                     || (script.isEmpty() && (country.equals("TW") || country.equals("HK") || country.equals("MO")));
             return traditional ? "zh-Hant" : "zh-Hans";
         }
-        if (lang.equals("es") || lang.equals("en") || lang.equals("id")) return lang;
+        if (lang.equals("es") || lang.equals("en")) return lang;
         for (String c : COLUMNS)
             if (c.equals(lang)) return c;
         return "en";
@@ -38,7 +37,6 @@ final class Lang {
     static String t(String spanish, String english) {
         if (DEVICE.equals("es")) return spanish;
         if (DEVICE.equals("en")) return english;
-        if (DEVICE.equals("id")) return INDONESIAN.getOrDefault(english, english);
         String[] row = TABLE.get(english);
         if (row == null) return english;
         for (int k = 0; k < COLUMNS.length; k++)
@@ -49,8 +47,6 @@ final class Lang {
     static String f(String spanish, String english, Object... args) {
         return String.format(Locale.getDefault(), t(spanish, english), args);
     }
-
-    private static void putId(String english, String indonesian) { INDONESIAN.put(english, indonesian); }
 
     private static void put(String english, String... others) {
         if (others.length != COLUMNS.length) throw new IllegalArgumentException(english);
@@ -278,88 +274,5 @@ final class Lang {
         put("Extracting the game's shaders (%d of %d)…", "Extraction des shaders du jeu (%d sur %d)…", "Shader des Spiels werden extrahiert (%d von %d)…", "Estrazione degli shader del gioco (%d di %d)…", "Extraindo os shaders do jogo (%d de %d)…", "ゲームのシェーダーを抽出中（%d / %d）…", "게임 셰이더 추출 중(%d / %d)…", "正在提取游戏着色器（%d / %d）…", "正在擷取遊戲著色器（%d / %d）…");
         put("Translating the shaders (%d of %d)…", "Traduction des shaders (%d sur %d)…", "Shader werden übersetzt (%d von %d)…", "Traduzione degli shader (%d di %d)…", "Traduzindo os shaders (%d de %d)…", "シェーダーを変換中（%d / %d）…", "셰이더 변환 중(%d / %d)…", "正在转换着色器（%d / %d）…", "正在轉換著色器（%d / %d）…");
         put("Finishing…", "Finalisation…", "Wird abgeschlossen…", "Completamento…", "Finalizando…", "仕上げ中…", "마무리 중…", "正在完成…", "正在完成…");
-        // Indonesian launcher localization
-        putId("Text and subtitle language", "Bahasa teks dan subtitle");
-        putId("Automatic (device language)", "Otomatis (bahasa perangkat)");
-        putId("Resolution", "Resolusi");
-        putId("Interface", "Antarmuka");
-        putId("720p (faster)", "720p (lebih cepat)");
-        putId("1080p (sharp text)", "1080p (teks lebih tajam)");
-        putId("Graphics", "Grafik");
-        putId("Low", "Rendah");
-        putId("Medium", "Sedang");
-        putId("High", "Tinggi");
-        putId("Frame rate", "Kecepatan bingkai");
-        putId("60 fps (experimental)", "60 fps (eksperimental)");
-        putId("Shadows", "Bayangan");
-        putId("Shadow quality", "Kualitas bayangan");
-        putId("Low (0.5x - best performance)", "Rendah (0.5x - performa terbaik)");
-        putId("Original (1.0x)", "Asli (1.0x)");
-        putId("Off", "Mati");
-        putId("Fullscreen (stretch)", "Layar penuh (peregangan)");
-        putId("Super resolution (FSR 1.0)", "Resolusi super (FSR 1.0)");
-        putId("On", "Aktif");
-        putId("FPS counter", "Penghitung FPS");
-        putId("On-screen controls", "Kontrol layar");
-        putId("Button size", "Ukuran tombol");
-        putId("Small", "Kecil");
-        putId("Normal", "Normal");
-        putId("Large", "Besar");
-        putId("Button opacity", "Opasitas tombol");
-        putId("Controls position", "Posisi kontrol");
-        putId("Move", "Pindahkan");
-        putId("Saves", "Simpanan");
-        putId("Import", "Impor");
-        putId("Export", "Ekspor");
-        putId("All-files access is needed to read the game data.", "Izin akses semua file diperlukan untuk membaca data game.");
-        putId("Grant access", "Berikan izin");
-        putId("Look again", "Cari lagi");
-        putId("Data ready: %s", "Data siap: %s");
-        putId("Play", "Mainkan");
-        putId("Import saves", "Impor simpanan");
-        putId("ZIP file", "File ZIP");
-        putId("Folder", "Folder");
-        putId("Cancel", "Batal");
-        putId("No saves found", "Simpanan tidak ditemukan");
-        putId("system settings only", "hanya pengaturan sistem");
-        putId("slots %s", "slot %s");
-        putId("Saves imported", "Simpanan berhasil diimpor");
-        putId("Import failed", "Impor gagal");
-        putId("No saves", "Tidak ada simpanan");
-        putId("There are no saves yet.", "Belum ada data simpanan.");
-        putId("Saves exported", "Simpanan berhasil diekspor");
-        putId("Export failed", "Ekspor gagal");
-        putId("Drag the controls where you want them.\nThe d-pad and A B X Y move together. Red: they touch.", "Geser kontrol ke posisi yang diinginkan.\nD-pad dan tombol A B X Y bergerak bersama. Merah: keduanya bersentuhan.");
-        putId("Reset", "Atur ulang");
-        putId("Save", "Simpan");
-        putId("Controls saved", "Pengaturan kontrol disimpan");
-        putId("Could not write config.txt", "Tidak dapat menulis config.txt");
-        putId("Game file (.nsp / .xci)", "File game (.nsp / .xci)");
-        putId("Choose", "Pilih");
-        putId("Keys (prod.keys)", "Kunci (prod.keys)");
-        putId("Icon", "Ikon");
-        putId("Choose a picture", "Pilih gambar");
-        putId("Choose the game", "Pilih game");
-        putId("The game file can no longer be read (%s): choose it again.", "File game tidak dapat dibaca lagi (%s): pilih ulang file tersebut.");
-        putId("Your prod.keys file is missing.", "File prod.keys tidak ditemukan.");
-        putId("Choose prod.keys", "Pilih prod.keys");
-        putId("Prepare the game", "Siapkan game");
-        putId("Game ready: %s", "Game siap: %s");
-        putId("Not a game file", "Bukan file game");
-        putId("Not a keys file", "Bukan file kunci");
-        putId("The game could not be opened", "Game tidak dapat dibuka");
-        putId("Your home screen does not support shortcuts.", "Layar utama perangkat tidak mendukung pintasan.");
-        putId("That picture could not be used.", "Gambar tersebut tidak dapat digunakan.");
-        putId("Preparing the game", "Menyiapkan game");
-        putId("This is needed only once. Keep the app open until it ends (a few minutes).", "Proses ini hanya diperlukan sekali. Biarkan aplikasi tetap terbuka hingga selesai (beberapa menit).");
-        putId("Back", "Kembali");
-        putId("Opening the game…", "Membuka game…");
-        putId("Done. You can play now.", "Selesai. Game siap dimainkan.");
-        putId("The game could not be prepared: ", "Game tidak dapat disiapkan: ");
-        putId("Extracting the game's shaders (%d of %d)…", "Mengekstrak shader game (%d dari %d)…");
-        putId("Translating the shaders (%d of %d)…", "Menerjemahkan shader (%d dari %d)…");
-        putId("Finishing…", "Menyelesaikan…");
-        putId("That file has no keys (header_key). Choose your console's prod.keys.", "File tersebut tidak berisi kunci (header_key). Pilih prod.keys dari konsol Anda.");
-        putId("Pick a ZIP file or a folder with Persona 5 Royal saves (the DATA01, DATA02... and SYSTEM folders, as JKSV or Checkpoint export them, or the ZIP the Export button makes). Your current saves are copied aside first.", "Pilih file ZIP atau folder berisi simpanan Persona 5 Royal (folder DATA01, DATA02... dan SYSTEM seperti hasil ekspor JKSV atau Checkpoint, atau file ZIP yang dibuat tombol Ekspor). Simpanan saat ini akan dicadangkan terlebih dahulu.");
     }
 }
