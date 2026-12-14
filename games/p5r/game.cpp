@@ -17,6 +17,7 @@
 #include <string>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -24,6 +25,7 @@
 #include <nx/runtime.h>
 
 #include "platform.h"
+#include "amicitia/cheat_manager.h"
 
 namespace nx {
 
@@ -705,6 +707,9 @@ struct CheatEntry {
 std::vector<CheatEntry> g_amicitia_cheats;
 std::mutex g_amicitia_cheats_mutex;
 bool g_amicitia_scanned = false;
+std::atomic<bool> g_amicitia_menu_installed{false};
+std::atomic<bool> g_amicitia_picker_open{false};
+std::atomic<size_t> g_amicitia_selected{0};
 
 bool cheat_hex(const std::string& token, uint64_t& value) {
     try { size_t used = 0; value = std::stoull(token, &used, 16); return used == token.size(); }
@@ -716,8 +721,10 @@ bool cheat_write_is_safe(const CheatWrite& write, const LoadedModule* main) {
     const uint64_t addr = g_main_base + write.offset;
     if (addr < g_main_base || module_at(addr) != main ||
         module_at(addr + write.size - 1) != main) return false;
-    const VmInfo vm = vm_query(addr);
-    return vm.state != kMemFree && vm.state != kMemInaccessible;
+    const VmInfo first = vm_query(addr);
+    const VmInfo last = vm_query(addr + write.size - 1);
+    return first.state != kMemFree && first.state != kMemInaccessible &&
+           last.state != kMemFree && last.state != kMemInaccessible;
 }
 
 void load_amicitia_cheats() {
@@ -816,13 +823,35 @@ void load_amicitia_cheats() {
         finish_section();
     }
 
+    size_t valid_count = 0;
     {
         std::lock_guard lk(g_amicitia_cheats_mutex);
         g_amicitia_cheats = std::move(detected);
         g_amicitia_scanned = true;
+        valid_count = g_amicitia_cheats.size();
     }
     log("amicitia: %zu valid cheat entr(y/ies); activation %s",
-        g_amicitia_cheats.size(), g_amicitia_cheats.empty() ? "disabled" : "enabled");
+        valid_count, valid_count ? "enabled" : "disabled");
+}
+
+void install_amicitia_menu() {
+    if (!nx::game::amicitia::active()) return;
+#if defined(__ANDROID__)
+    std::string menu = plat::read_asset_file("amicitia/romfs/FIELD/ETC/FIELD.BF");
+#else
+    std::string menu;
+    const auto path = std::filesystem::u8path(plat::data_root()) /
+                      "amicitia" / "romfs" / "FIELD" / "ETC" / "FIELD.BF";
+    std::ifstream file(path, std::ios::binary);
+    if (file) menu.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+#endif
+    if (menu.empty()) {
+        log("amicitia: valid cheats found, but the compiled Switch menu asset is unavailable; original Square menu retained");
+        return;
+    }
+    add_virtual_file("FIELD/ETC/FIELD.BF", std::move(menu));
+    g_amicitia_menu_installed.store(true, std::memory_order_release);
+    log("amicitia: Amicitia Switch field hook installed; Y/Square opens the in-game trainer");
 }
 
 bool execute_amicitia_cheat(size_t index) {
@@ -845,7 +874,7 @@ bool execute_amicitia_cheat(size_t index) {
 
 }  // namespace
 
-namespace nx::game::amicitia {
+namespace game::amicitia {
 bool active() {
     std::lock_guard lk(g_amicitia_cheats_mutex);
     return g_amicitia_scanned && !g_amicitia_cheats.empty();
@@ -859,7 +888,97 @@ std::string cheat_name(std::size_t index) {
     return index < g_amicitia_cheats.size() ? g_amicitia_cheats[index].name : std::string{};
 }
 bool execute_cheat(std::size_t index) { return execute_amicitia_cheat(index); }
-}  // namespace nx::game::amicitia
+}  // namespace game::amicitia
+uint64_t game::filter_input(uint64_t buttons) {
+    static uint64_t previous = 0;
+    const uint64_t pressed = buttons & ~previous;
+    previous = buttons;
+
+    if (!g_amicitia_menu_installed.load(std::memory_order_acquire) || !game::amicitia::active()) {
+        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
+        return buttons;
+    }
+
+    const size_t count = game::amicitia::cheat_count();
+    if (!count) {
+        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
+        return buttons;
+    }
+
+    bool open = g_amicitia_picker_open.load(std::memory_order_relaxed);
+    if (pressed & plat::kY) {
+        open = !open;
+        g_amicitia_picker_open.store(open, std::memory_order_relaxed);
+        if (open) {
+            const size_t selected = std::min(g_amicitia_selected.load(), count - 1);
+            g_amicitia_selected.store(selected);
+            const std::string name = game::amicitia::cheat_name(selected);
+            char message[256];
+            std::snprintf(message, sizeof(message), "Amicitia %zu/%zu: %s | Up/Down select, A apply, B back",
+                          selected + 1, count, name.c_str());
+            plat::show_toast(message);
+        } else {
+            buttons &= ~plat::kY;
+        }
+    }
+
+    if (!open) return buttons;
+
+    size_t selected = std::min(g_amicitia_selected.load(), count - 1);
+    if (pressed & plat::kUp) {
+        selected = selected ? selected - 1 : count - 1;
+        g_amicitia_selected.store(selected);
+    } else if (pressed & plat::kDown) {
+        selected = (selected + 1) % count;
+        g_amicitia_selected.store(selected);
+    }
+    if (pressed & (plat::kUp | plat::kDown)) {
+        const std::string name = game::amicitia::cheat_name(selected);
+        char message[256];
+        std::snprintf(message, sizeof(message), "Amicitia %zu/%zu: %s", selected + 1, count, name.c_str());
+        plat::show_toast(message);
+    }
+    buttons &= ~(plat::kUp | plat::kDown);
+
+    if (pressed & plat::kA) {
+        const std::string name = game::amicitia::cheat_name(selected);
+        const bool ok = game::amicitia::execute_cheat(selected);
+        char message[256];
+        std::snprintf(message, sizeof(message), "%s: %s", ok ? "Applied" : "Failed", name.c_str());
+        plat::show_toast(message);
+    }
+    buttons &= ~plat::kA;
+
+    if (pressed & plat::kB)
+        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
+    if (pressed & (plat::kMinus | plat::kZL))
+        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
+
+    return buttons;
+}
+
+size_t game::overlay_shapes(plat::OverlayShape* out, size_t max) {
+    if (!out || !max || !g_amicitia_picker_open.load(std::memory_order_relaxed) ||
+        !g_amicitia_menu_installed.load(std::memory_order_acquire)) return 0;
+    const size_t count = game::amicitia::cheat_count();
+    if (!count) return 0;
+    constexpr size_t page_size = 12;
+    const size_t selected = std::min(g_amicitia_selected.load(), count - 1);
+    const size_t first = (selected / page_size) * page_size;
+    const size_t shown = std::min({page_size, count - first, max});
+    for (size_t i = 0; i < shown; ++i) {
+        const size_t index = first + i;
+        const size_t number = (index + 1) % 100;
+        const uint32_t ones = 15u + uint32_t(number % 10);
+        const uint32_t tens = number >= 10 ? 15u + uint32_t(number / 10) : 0u;
+        const uint32_t label = ones | (tens << 5);
+        const float x = 0.34f + float(i % 3) * 0.16f;
+        const float y = 0.34f + float(i / 3) * 0.105f;
+        out[i] = {x, y, 0.036f, index == selected ? 0.95f : 0.48f, label};
+    }
+    return shown;
+}
+
 
 NX_HLE("fputs", fputs_logged);
 
@@ -912,6 +1031,7 @@ void game::after_init() {
             log("p5r: frame interval setter not found; keeping the game's own 30 fps");
         }
         load_amicitia_cheats();
+        install_amicitia_menu();
     } else {
         log("p5r: nnMain not found; cheats were not loaded");
     }

@@ -73,6 +73,12 @@ fi
 
 export VULKAN_SDK="${VULKAN_SDK:-$(brew --prefix vulkan-headers 2>/dev/null || true)}"
 
+amicitia_assets=""
+if [ "$game" = "p5r" ]; then
+    amicitia_assets="$priv/amicitia_assets"
+    python3 "$root/tools/build_amicitia.py" --output "$amicitia_assets"
+fi
+
 if [ "$nce" = 1 ]; then
     out="$priv/apk_nce"
     build="$priv/ba_nce"
@@ -122,6 +128,16 @@ cmake --build "$build" --target "${targets[@]}"
 rm -rf "$out"
 mkdir -p "$out/lib/arm64-v8a" "$out/res"
 
+if [ "$game" = "p5r" ]; then
+    menu_bf="$amicitia_assets/romfs/FIELD/ETC/FIELD.BF"
+    if [ ! -s "$menu_bf" ]; then
+        echo "ERROR: Amicitia Switch field hook was not generated: $menu_bf" >&2
+        exit 1
+    fi
+    mkdir -p "$out/assets/amicitia/romfs/FIELD/ETC"
+    cp "$menu_bf" "$out/assets/amicitia/romfs/FIELD/ETC/FIELD.BF"
+fi
+
 if [ -n "$strip_bin" ] && [ -x "$strip_bin" ]; then
     "$strip_bin" --strip-unneeded -o "$out/lib/arm64-v8a/lib${game}.so" "$build/lib${game}.so"
 else
@@ -161,6 +177,12 @@ if [ -n "$icon_res" ]; then
 fi
 
 "$bt/aapt2" link -o "$out/base.apk" -I "$jar" --manifest "$manifest" "${res_zips[@]}"
+
+# Pack the compiled Amicitia FlowScript hook as an APK asset. The runtime installs it only
+# when at least one valid P5R cheat entry was detected at startup.
+if [ -d "$out/assets" ]; then
+    (cd "$out" && zip -q -r base.apk assets/)
+fi
 
 # Native libraries into APK
 (cd "$out" && zip -q -r base.apk lib/)

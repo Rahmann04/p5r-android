@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <nx/runtime.h>
+#include <nx/game.h>
 
 #include "ipc.h"
 #include "platform.h"
@@ -89,6 +90,7 @@ void GetNpadState(CPU& c) {
     }
     if (id != 0) return;  // only player 1 is connected
     PadState p = read();
+    p.buttons = game::filter_input(p.buttons);
     static bool pressed = false;
     if (p.buttons && !pressed) log("hid: first buttons %llx", (unsigned long long)p.buttons), pressed = true;
     st<uint64_t>(out + 8, p.buttons);

@@ -8,6 +8,7 @@
 //   <files>/config.txt                optional: resolution=WxH
 #include <aaudio/AAudio.h>
 #include <android/api-level.h>
+#include <android/asset_manager.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/window.h>
@@ -428,6 +429,27 @@ bool make_dirs(const std::string& path) {
 void log_line(const char* line) { __android_log_write(ANDROID_LOG_INFO, nx::game::kInfo.id, line); }
 
 std::string data_root() { return g_root; }
+
+std::string read_asset_file(const std::string& path) {
+    if (!g_app || !g_app->activity || !g_app->activity->assetManager || path.empty()) return {};
+    AAsset* asset = AAssetManager_open(g_app->activity->assetManager, path.c_str(), AASSET_MODE_BUFFER);
+    if (!asset) return {};
+    const off64_t length = AAsset_getLength64(asset);
+    if (length <= 0 || length > (32ll << 20)) {
+        AAsset_close(asset);
+        return {};
+    }
+    std::string data(static_cast<size_t>(length), '\0');
+    size_t offset = 0;
+    while (offset < data.size()) {
+        const int n = AAsset_read(asset, data.data() + offset, data.size() - offset);
+        if (n <= 0) break;
+        offset += static_cast<size_t>(n);
+    }
+    AAsset_close(asset);
+    if (offset != data.size()) return {};
+    return data;
+}
 
 const char* get_pipeline_cache_path() {
     static std::string path;
