@@ -277,6 +277,12 @@ void scan_mods() {
             auto u8 = e.path().filename().u8string();
             std::string name(u8.begin(), u8.end());
             if (name.empty() || name[0] == '.' || name[0] == '_') continue;
+            // The launcher stores per-mod state in <mods>/<name>/.disabled.
+            // Disabled mods must be excluded from both loose-file LayeredFS and CPK binding.
+            if (fs::is_regular_file(e.path() / ".disabled", ec)) {
+                log("fs: mod disabled: %s", name.c_str());
+                continue;
+            }
             if (name == "romfs" || name == "exefs") continue;
             if (fs::is_directory(e.path() / "romfs", ec)) {
                 found.push_back(e.path() / "romfs");

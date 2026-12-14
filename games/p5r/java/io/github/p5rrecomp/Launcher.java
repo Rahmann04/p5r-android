@@ -1644,6 +1644,35 @@ public class Launcher extends Activity {
         return col;
     }
 
+    private File modDirectory(String name) { return new File(modsDirectory(), name); }
+
+    private File modDisabledMarker(String name) { return new File(modDirectory(name), ".disabled"); }
+
+    private boolean isModEnabled(String name) {
+        return !modDisabledMarker(name).isFile();
+    }
+
+    private boolean setModEnabled(String name, boolean enabled) {
+        File marker = modDisabledMarker(name);
+        if (enabled) {
+            return !marker.exists() || marker.delete();
+        }
+        File dir = modDirectory(name);
+        if (!dir.isDirectory() && !dir.mkdirs()) return false;
+        File temp = new File(dir, ".disabled.tmp");
+        try (OutputStream out = new FileOutputStream(temp)) {
+            out.write("disabled\n".getBytes("UTF-8"));
+            out.flush();
+        } catch (Exception e) {
+            temp.delete();
+            android.util.Log.e("P5RLauncher", "Could not write mod disabled marker", e);
+            return false;
+        }
+        if (marker.exists() && !marker.delete()) { temp.delete(); return false; }
+        if (!temp.renameTo(marker)) { temp.delete(); return false; }
+        return true;
+    }
+
     private File modsDirectory() { return new File(dataDir(), "mods"); }
     private File modLoadOrderFile() { return new File(modsDirectory(), ".load_order"); }
 
@@ -1757,6 +1786,20 @@ public class Launcher extends Activity {
             textCol.addView(priority);
             row.addView(textCol, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            final P5Views.SegmentedControl enabledToggle = new P5Views.SegmentedControl(
+                    this, new String[] {t("NO", "OFF"), t("SÍ", "ON")}, isModEnabled(name) ? 1 : 0, true,
+                    new P5Views.SegmentedControl.OnPickListener() {
+                        @Override public void onPick(int value) {
+                            if (!setModEnabled(name, value == 1)) {
+                                tell(t("Error", "Error"), t("No se pudo guardar el estado del mod.",
+                                        "Could not save mod enabled state."));
+                                refreshModsList();
+                            }
+                        }
+                    });
+            LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(76), dp(34));
+            toggleLp.rightMargin = dp(6);
+            row.addView(enabledToggle, toggleLp);
             P5Views.SlashButton selectButton = new P5Views.SlashButton(
                     this, selected ? t("ELEGIDO", "SELECTED") : t("ELEGIR", "SELECT"),
                     selected, 34);
