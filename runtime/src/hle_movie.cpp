@@ -172,9 +172,11 @@ struct Decoder {
         uint32_t flags;
     };
     std::deque<Input> to_codec;  // sent by the game, not yet taken by the codec
+    std::deque<Input> replay;    // startup inputs retained until the first decoded picture, for decoder fallback
     int32_t color = 0, codec_stride = 0, codec_rows = 0, crop_left = 0, crop_top = 0;
     std::string codec_name;
     bool is_planar = false;
+    bool codec_is_software = false;
     bool has_planes = false;
     uint32_t plane_off[3] = {}, plane_col[3] = {}, plane_row[3] = {};
     bool eos_sent = false;   // the game's end of stream went to the codec
@@ -210,6 +212,7 @@ struct Decoder {
         win = {}, win_from_ns = last_got_ns = last_sent_ns = 0;
 #if defined(__ANDROID__)
         to_codec.clear();
+        replay.clear();
         eos_sent = codec_eos = false;
 #endif
     }
@@ -362,6 +365,9 @@ void read_codec_format(Decoder& d) {
     AMediaFormat_delete(f);
 }
 
+AMediaCodec* make_codec(Decoder& d, bool software_only = false);
+bool fallback_to_software(Decoder& d);
+
 // Feeds the codec what it will take, then takes its pictures into free output slots (waiting up to `wait_us` for the
 // first). True when an output became ready.
 bool pump(Decoder& d, int64_t wait_us) {
@@ -369,14 +375,29 @@ bool pump(Decoder& d, int64_t wait_us) {
     const uint64_t pump_from = plat::monotonic_ns();
     while (!d.to_codec.empty()) {
         ssize_t i = AMediaCodec_dequeueInputBuffer(d.codec, 0);
-        if (i < 0) break;
+        if (i < 0) {
+            if (i != -1 && fallback_to_software(d)) {
+                if (!d.codec) return true;
+                continue;
+            }
+            break;
+        }
         size_t cap = 0;
         uint8_t* buf = AMediaCodec_getInputBuffer(d.codec, size_t(i), &cap);
         Decoder::Input& in = d.to_codec.front();
         size_t n = buf ? std::min(cap, in.data.size()) : 0;
         if (n) std::memcpy(buf, in.data.data(), n);
-        AMediaCodec_queueInputBuffer(d.codec, size_t(i), 0, n, uint64_t(in.pts),
-                                     (in.flags & kEndOfStream) ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
+        const media_status_t queued = AMediaCodec_queueInputBuffer(
+            d.codec, size_t(i), 0, n, uint64_t(in.pts),
+            (in.flags & kEndOfStream) ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
+        if (queued != AMEDIA_OK) {
+            log("movie: VP9 input queue failed (%d)", int(queued));
+            if (fallback_to_software(d)) {
+                if (!d.codec) return true;
+                continue;
+            }
+            break;
+        }
         d.to_codec.pop_front();
     }
     bool any = false;
@@ -388,7 +409,17 @@ bool pump(Decoder& d, int64_t wait_us) {
             continue;
         }
         if (o == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) continue;
-        if (o < 0) break;
+        if (o < 0) {
+            if (o != AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
+                log("movie: VP9 output dequeue failed (%lld)", (long long)o);
+                if (fallback_to_software(d)) {
+                    if (!d.codec) return true;
+                    any = false;
+                    continue;
+                }
+            }
+            break;
+        }
         size_t size = 0;
         uint8_t* buf = AMediaCodec_getOutputBuffer(d.codec, size_t(o), &size);
         const uint64_t t0 = plat::monotonic_ns();
@@ -404,10 +435,17 @@ bool pump(Decoder& d, int64_t wait_us) {
         d.win.decoded++;
         AMediaCodec_releaseOutputBuffer(d.codec, size_t(o), false);
         const bool eos = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
+        if (eos && info.size <= 0 && d.decoded == 0 && !d.codec_is_software &&
+            fallback_to_software(d)) {
+            if (!d.codec) return true;
+            any = false;
+            continue;
+        }
         d.codec_eos |= eos;
         d.outputs[slot] = {info.presentationTimeUs, eos ? kEndOfStream : 0u, true};
         d.ready.push_back(slot);
         d.decoded += info.size > 0;
+        if (info.size > 0) d.replay.clear();
         any = true;
     }
     const uint64_t pump_to = plat::monotonic_ns();
@@ -418,7 +456,7 @@ bool pump(Decoder& d, int64_t wait_us) {
 }
 
 // The device's VP9 decoder, configured for the video (null: none, black frames).
-AMediaCodec* make_codec(Decoder& d) {
+AMediaCodec* make_codec(Decoder& d, bool software_only) {
     auto try_configure = [&](AMediaCodec* c) -> bool {
         if (!c) return false;
         AMediaFormat* f = AMediaFormat_new();
@@ -440,7 +478,7 @@ AMediaCodec* make_codec(Decoder& d) {
         AMediaFormat_delete(f);
         return st == AMEDIA_OK;
     };
-    const bool force_sw = std::getenv("NX_MOVIE_SW") != nullptr;
+    const bool force_sw = software_only || std::getenv("NX_MOVIE_SW") != nullptr;
     AMediaCodec* c = nullptr;
     if (!force_sw) {
         c = AMediaCodec_createDecoderByType("video/x-vnd.on2.vp9");
@@ -464,15 +502,53 @@ AMediaCodec* make_codec(Decoder& d) {
         return nullptr;
     }
     char* name = nullptr;
+    d.codec_name.clear();
+    d.codec_is_software = force_sw;
     if (AMediaCodec_getName(c, &name) == AMEDIA_OK && name) {
         log("movie: VP9 decoder %s", name);
         d.codec_name = name;
+        d.codec_is_software = d.codec_is_software ||
+                              d.codec_name.find(".android.") != std::string::npos ||
+                              d.codec_name.find(".google.") != std::string::npos;
         d.is_planar = (d.codec_name.find(".MTK.") != std::string::npos ||
                        d.codec_name.find(".android.") != std::string::npos ||
                        d.codec_name.find(".google.") != std::string::npos);
         AMediaCodec_releaseName(c, name);
     }
     return c;
+}
+
+// Switch to the Android software VP9 decoders only when the hardware path fails before its first picture.
+// Keeping the startup packets lets the software decoder begin from the same stream position. If no software
+// decoder can start, preserve the existing timestamped black-frame fallback instead of ending the movie.
+bool fallback_to_software(Decoder& d) {
+    if (!d.codec || d.codec_is_software || d.decoded != 0 || d.replay.empty()) return false;
+
+    log("movie: hardware VP9 failed before first picture; trying software VP9");
+    AMediaCodec_stop(d.codec);
+    AMediaCodec_delete(d.codec);
+    d.codec = nullptr;
+    d.codec_name.clear();
+    d.codec_is_software = false;
+
+    d.codec = make_codec(d, true);
+    if (d.codec && AMediaCodec_start(d.codec) == AMEDIA_OK) {
+        d.to_codec = d.replay;
+        d.codec_eos = false;
+        log("movie: switched to software VP9");
+        return true;
+    }
+
+    if (d.codec) {
+        AMediaCodec_delete(d.codec);
+        d.codec = nullptr;
+    }
+    log("movie: software VP9 unavailable; using timestamped black frames");
+    d.to_codec.clear();
+    for (const auto& in : d.replay) d.emit(in.pts, in.flags);
+    d.replay.clear();
+    d.codec_eos = true;
+    return true;
 }
 #endif
 
@@ -548,7 +624,8 @@ void DecoderConfigure(CPU& c) {
     diag::movie_buffers(uint64_t(output_slots()), d->nv12_size(), uint64_t(d->max_input), uint64_t(d->stride()),
                         uint64_t(d->rows()));
 #if defined(__ANDROID__)
-    if (!d->codec && d->width > 0 && d->height > 0) d->codec = make_codec(*d);
+    if (!d->codec && d->width > 0 && d->height > 0)
+        d->codec = make_codec(*d, std::getenv("NX_MOVIE_SW") != nullptr);
 #endif
     c.x[0] = 0;
 }
@@ -782,7 +859,9 @@ void DecoderSendInputBufferForDecode(CPU& c) {
             const uint8_t* src = d->inputs[index].data() + std::max<int64_t>(0, int64_t(c.x[2]));
             size_t n = std::min<size_t>(size_t(std::max<int64_t>(0, int64_t(c.x[3]))),
                                         d->inputs[index].size() - std::min<size_t>(d->inputs[index].size(), size_t(c.x[2])));
-            d->to_codec.push_back({std::vector<uint8_t>(src, src + n), pts, flags & kEndOfStream});
+            Decoder::Input input{std::vector<uint8_t>(src, src + n), pts, flags & kEndOfStream};
+            if (!d->codec_is_software && d->decoded == 0) d->replay.push_back(input);
+            d->to_codec.push_back(std::move(input));
             d->eos_sent |= (flags & kEndOfStream) != 0;
             const uint64_t t0 = plat::monotonic_ns();
             output = pump(*d, 4000);
