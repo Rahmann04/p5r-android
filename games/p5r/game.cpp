@@ -713,15 +713,17 @@ bool cheat_hex(const std::string& token, uint64_t& value) {
     catch (...) { return false; }
 }
 
-bool cheat_write_is_safe(const CheatWrite& write, const LoadedModule* main) {
+// The registry only decides whether the original Amicitia menu should be installed. It never
+// executes these writes. Validate that targets belong to this game's loaded image, but do not
+// require every target to be in a currently mapped VM segment: legitimate Switch cheats use
+// code caves in reserved gaps between the main module's sections (for example 0x01318Fxx).
+// Any future code that actually applies a write must perform its own permission-aware validation.
+bool cheat_write_targets_main_module(const CheatWrite& write, const LoadedModule* main) {
     if (!main || !write.size || write.offset > UINT32_MAX - write.size + 1) return false;
     const uint64_t addr = g_main_base + write.offset;
     if (addr < g_main_base || module_at(addr) != main ||
         module_at(addr + write.size - 1) != main) return false;
-    const VmInfo first = vm_query(addr);
-    const VmInfo last = vm_query(addr + write.size - 1);
-    return first.state != kMemFree && first.state != kMemInaccessible &&
-           last.state != kMemFree && last.state != kMemInaccessible;
+    return true;
 }
 
 void load_amicitia_cheats() {
@@ -768,12 +770,16 @@ void load_amicitia_cheats() {
         std::vector<CheatWrite> section_writes;
         auto finish_section = [&] {
             if (!section.empty() && !skip_section && !section_invalid && !section_writes.empty()) {
-                bool safe = true;
-                for (const auto& write : section_writes)
-                    if (!cheat_write_is_safe(write, main)) { safe = false; break; }
-                if (safe) detected.push_back({section, section_writes});
-                else log("amicitia: rejected unsafe section '%s' in %s",
-                         section.c_str(), path.filename().string().c_str());
+                bool in_module = true;
+                for (const auto& write : section_writes) {
+                    if (!cheat_write_targets_main_module(write, main)) {
+                        in_module = false;
+                        log("amicitia: rejected section '%s' in %s (write target outside main module: +%08x)",
+                            section.c_str(), path.filename().string().c_str(), write.offset);
+                        break;
+                    }
+                }
+                if (in_module) detected.push_back({section, section_writes});
             }
             section_writes.clear();
             section_invalid = false;
