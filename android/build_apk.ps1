@@ -110,7 +110,22 @@ if (Test-Path $java) {
 $apk.Dispose()
 
 & "$bt\zipalign.exe" -f -p 4 "$out\base.apk" "$out\aligned.apk"
-& "$bt\apksigner.bat" sign --ks "$env:USERPROFILE\.android\debug.keystore" --ks-pass pass:android --key-pass pass:android `
+if ($Release) {
+    $keystore = if ($env:ANDROID_KEYSTORE) { $env:ANDROID_KEYSTORE } else { "$root\android\keystore\release.keystore" }
+    $keyAlias = $env:ANDROID_KEY_ALIAS
+    if (-not (Test-Path $keystore)) { throw "release keystore not found: $keystore" }
+    if (-not $env:ANDROID_KEYSTORE_PASSWORD -or -not $keyAlias -or -not $env:ANDROID_KEY_PASSWORD) {
+        throw "Set ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for -Release."
+    }
+    $ksPass = "env:ANDROID_KEYSTORE_PASSWORD"
+    $keyPass = "env:ANDROID_KEY_PASSWORD"
+} else {
+    $keystore = "$env:USERPROFILE\.android\debug.keystore"
+    $keyAlias = "androiddebugkey"
+    $ksPass = "pass:android"
+    $keyPass = "pass:android"
+}
+& "$bt\apksigner.bat" sign --ks $keystore --ks-key-alias $keyAlias --ks-pass $ksPass --key-pass $keyPass `
     --out "$out\$Game.apk" "$out\aligned.apk"
 if ($LASTEXITCODE) { throw "apksigner failed" }
 $size = [math]::Round((Get-Item "$out\$Game.apk").Length / 1MB, 1)

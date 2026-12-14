@@ -1,5 +1,8 @@
 # Everything derived from the game, keys and firmware stays local. Never commit.
 private/
+android/keystore/
+*.keystore
+*.jks
 __pycache__/
 *.pyc
 

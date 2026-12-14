@@ -180,19 +180,32 @@ fi
 
 "$bt/zipalign" -f -p 4 "$out/base.apk" "$out/aligned.apk"
 
-repo_keystore="$root/android/keystore/release.keystore"
-if [ -f "$repo_keystore" ]; then
-    keystore="$repo_keystore"
+if [ "$release" = 1 ]; then
+    keystore="${ANDROID_KEYSTORE:-$root/android/keystore/release.keystore}"
+    key_alias="${ANDROID_KEY_ALIAS:-}"
+    if [ ! -f "$keystore" ]; then
+        echo "ERROR: release keystore not found: $keystore" >&2
+        exit 1
+    fi
+    if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "$key_alias" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+        echo "ERROR: set ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for --release." >&2
+        exit 1
+    fi
+    ks_pass="env:ANDROID_KEYSTORE_PASSWORD"
+    key_pass="env:ANDROID_KEY_PASSWORD"
 else
     keystore="$HOME/.android/debug.keystore"
+    key_alias="androiddebugkey"
     if [ ! -f "$keystore" ]; then
         mkdir -p "$(dirname "$keystore")"
-        keytool -genkeypair -v -keystore "$keystore" -storepass android -alias androiddebugkey -keypass android \
+        keytool -genkeypair -v -keystore "$keystore" -storepass android -alias "$key_alias" -keypass android \
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
     fi
+    ks_pass="pass:android"
+    key_pass="pass:android"
 fi
 
-"$bt/apksigner" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android \
+"$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" --ks-pass "$ks_pass" --key-pass "$key_pass" \
     --out "$out/${game}.apk" "$out/aligned.apk"
 "$bt/apksigner" verify "$out/${game}.apk"
 
