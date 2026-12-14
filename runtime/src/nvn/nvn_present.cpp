@@ -13,8 +13,6 @@
 #include <cstring>
 #include <vector>
 
-#include <nx/game.h>
-
 #include "nvn_vk.h"
 #include "platform.h"
 #include "touch_layout.h"
@@ -455,7 +453,6 @@ bool present_pass_record(VkCommandBuffer cb, GpuImage& src, const int32_t* crop,
     // The touch controls (platform_android_input.cpp), in upright uv; none elsewhere.
     plat::OverlayShape shapes[kOverlayMax];
     size_t count = plat::touch_overlay(shapes, kOverlayMax);
-    if (count < kOverlayMax) count += game::overlay_shapes(shapes + count, kOverlayMax - count);
     // NX_SHOW_FPS=1 (the launcher's FPS counter, off by default): presents over the last second, top left.
     if (g.cfg_show_fps && count < kOverlayMax) {
         static uint64_t t0 = plat::monotonic_ns(), frames = 0;

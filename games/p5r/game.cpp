@@ -2,7 +2,6 @@
 // game, and what only P5R needs. The game draws through NVN (Atlus' GFD engine); its shaders live in the GFD shader
 // caches BASE/GFDNXHHPRESET*.GSC of ALL_USEU.CPK (tools/gsc_shaders.py). Notes: games/p5r/PROGRESO.md.
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -18,7 +17,6 @@
 #include <string>
 #include <mutex>
 #include <thread>
-#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -26,7 +24,6 @@
 #include <nx/runtime.h>
 
 #include "platform.h"
-#include "amicitia/cheat_manager.h"
 
 namespace nx {
 
@@ -697,46 +694,37 @@ void cull_job_hook(CPU& c) {
 
 
 
-// Amicitia cheat registry. Detection never changes guest memory: writes happen only
-// after the player explicitly selects an entry through the Amicitia menu.
-struct CheatWrite { uint32_t offset; uint64_t value; uint8_t size; };
-struct CheatEntry {
-    std::string name;
-    std::vector<CheatWrite> writes;
+// Atmosphere-style P5R cheats in <data>/mods/cheats/*.txt. Only direct writes used by this file's
+// ordinary cheat blocks are applied; Restore Code and the conflicting 30/60 FPS pointer-chain blocks
+// are intentionally excluded. The port has its own FPS controller.
+struct CheatWrite {
+    uint32_t offset;
+    uint64_t value;
+    uint8_t size;
 };
-std::vector<CheatEntry> g_amicitia_cheats;
-std::mutex g_amicitia_cheats_mutex;
-bool g_amicitia_scanned = false;
 
 bool cheat_hex(const std::string& token, uint64_t& value) {
-    try { size_t used = 0; value = std::stoull(token, &used, 16); return used == token.size(); }
-    catch (...) { return false; }
+    try {
+        size_t used = 0;
+        value = std::stoull(token, &used, 16);
+        return used == token.size();
+    } catch (...) {
+        return false;
+    }
 }
 
-// The registry only decides whether the original Amicitia menu should be installed. It never
-// executes these writes. Validate that targets belong to this game's loaded image, but do not
-// require every target to be in a currently mapped VM segment: legitimate Switch cheats use
-// code caves in reserved gaps between the main module's sections (for example 0x01318Fxx).
-// Any future code that actually applies a write must perform its own permission-aware validation.
-bool cheat_write_targets_main_module(const CheatWrite& write, const LoadedModule* main) {
-    if (!main || !write.size || write.offset > UINT32_MAX - write.size + 1) return false;
-    const uint64_t addr = g_main_base + write.offset;
-    if (addr < g_main_base || module_at(addr) != main ||
-        module_at(addr + write.size - 1) != main) return false;
-    return true;
-}
-
-void load_amicitia_cheats() {
+void load_and_apply_cheats() {
     namespace fs = std::filesystem;
     const fs::path dir = fs::u8path(plat::data_root()) / "mods" / "cheats";
-    const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
-    std::vector<CheatEntry> detected;
     std::error_code ec;
-    if (!main || !fs::is_directory(dir, ec)) {
-        std::lock_guard lk(g_amicitia_cheats_mutex);
-        g_amicitia_cheats.clear();
-        g_amicitia_scanned = true;
-        log("amicitia: inactive (main module or mods/cheats directory unavailable)");
+    if (!fs::is_directory(dir, ec)) {
+        log("cheats: folder not found: %s", dir.string().c_str());
+        return;
+    }
+
+    const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
+    if (!main) {
+        log("cheats: main module is not available");
         return;
     }
 
@@ -751,49 +739,40 @@ void load_amicitia_cheats() {
     }
     std::sort(files.begin(), files.end());
 
+    size_t total_applied = 0;
+    size_t matching_files = 0;
     for (const fs::path& path : files) {
         std::ifstream file(path, std::ios::binary);
-        if (!file) { log("amicitia: cannot read %s", path.filename().string().c_str()); continue; }
+        if (!file) {
+            log("cheats: cannot read %s", path.string().c_str());
+            continue;
+        }
+
         std::string contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         std::string identity = contents;
         std::transform(identity.begin(), identity.end(), identity.begin(),
                        [](unsigned char c) { return char(std::toupper(c)); });
         if (identity.find("TID=01005CA01580E000") == std::string::npos ||
             identity.find("BID=708BCACA873EA32B") == std::string::npos) {
-            log("amicitia: skipped %s (Title ID or Build ID mismatch)", path.filename().string().c_str());
+            log("cheats: skipped %s (Title ID or Build ID mismatch)", path.filename().string().c_str());
             continue;
         }
 
-        std::istringstream input(contents);
+        matching_files++;
+        std::vector<CheatWrite> writes;
         std::string line, section;
-        bool skip_section = true, section_invalid = false;
-        std::vector<CheatWrite> section_writes;
-        auto finish_section = [&] {
-            if (!section.empty() && !skip_section && !section_invalid && !section_writes.empty()) {
-                bool in_module = true;
-                for (const auto& write : section_writes) {
-                    if (!cheat_write_targets_main_module(write, main)) {
-                        in_module = false;
-                        log("amicitia: rejected section '%s' in %s (write target outside main module: +%08x)",
-                            section.c_str(), path.filename().string().c_str(), write.offset);
-                        break;
-                    }
-                }
-                if (in_module) detected.push_back({section, section_writes});
-            }
-            section_writes.clear();
-            section_invalid = false;
-        };
-
+        bool skip_section = false;
+        std::istringstream input(contents);
+        size_t unsupported = 0;
         while (std::getline(input, line)) {
             while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
                 line.pop_back();
-            const size_t first = line.find_first_not_of(" \t");
+            size_t first = line.find_first_not_of(" \t");
             if (first == std::string::npos) continue;
             line.erase(0, first);
+
             if (line.front() == '[' && line.back() == ']') {
-                finish_section();
-                section = line.substr(1, line.size() - 2);
+                section = line;
                 std::string lower = section;
                 std::transform(lower.begin(), lower.end(), lower.begin(),
                                [](unsigned char c) { return char(std::tolower(c)); });
@@ -801,154 +780,62 @@ void load_amicitia_cheats() {
                                lower.find("fps") != std::string::npos;
                 continue;
             }
-            if (skip_section || section.empty() || line.front() == '#' || line.front() == ';') continue;
+            if (skip_section || section.empty() || line.front() == '#') continue;
+
             std::istringstream words(line);
             std::vector<std::string> fields;
             std::string field;
             while (words >> field) fields.push_back(field);
-            if (fields.empty()) continue;
+            if (fields.size() < 3) continue;
 
             uint64_t command = 0, offset = 0, value1 = 0, value2 = 0;
-            if (fields.size() < 3 || !cheat_hex(fields[0], command) ||
-                !cheat_hex(fields[1], offset) || !cheat_hex(fields[2], value1) ||
-                offset > UINT32_MAX || value1 > UINT32_MAX) {
-                section_invalid = true;
+            if (!cheat_hex(fields[0], command) || !cheat_hex(fields[1], offset) ||
+                !cheat_hex(fields[2], value1) || offset > UINT32_MAX || value1 > UINT32_MAX) {
+                unsupported++;
                 continue;
             }
+
             const uint32_t type = uint32_t(command) & 0xFF000000u;
-            if (type == 0x02000000u) section_writes.push_back({uint32_t(offset), uint16_t(value1), 2});
-            else if (type == 0x04000000u) section_writes.push_back({uint32_t(offset), uint32_t(value1), 4});
-            else if (type == 0x08000000u && fields.size() >= 4 &&
-                     cheat_hex(fields[3], value2) && value2 <= UINT32_MAX)
-                section_writes.push_back({uint32_t(offset), (value1 << 32) | value2, 8});
-            else section_invalid = true; // Unsupported opcode invalidates the entire entry.
+            if (type == 0x02000000u) {
+                writes.push_back({uint32_t(offset), uint16_t(value1), 2});
+            } else if (type == 0x04000000u) {
+                writes.push_back({uint32_t(offset), uint32_t(value1), 4});
+            } else if (type == 0x08000000u && fields.size() >= 4 &&
+                       cheat_hex(fields[3], value2) && value2 <= UINT32_MAX) {
+                writes.push_back({uint32_t(offset), (value1 << 32) | value2, 8});
+            } else {
+                unsupported++;
+            }
         }
-        finish_section();
-    }
 
-    size_t valid_count = 0;
-    {
-        std::lock_guard lk(g_amicitia_cheats_mutex);
-        g_amicitia_cheats = std::move(detected);
-        g_amicitia_scanned = true;
-        valid_count = g_amicitia_cheats.size();
-    }
-    log("amicitia: %zu valid cheat entr(y/ies); activation %s",
-        valid_count, valid_count ? "enabled" : "disabled");
-}
-
-void install_amicitia_menu() {
-    if (!nx::game::amicitia::active()) {
-        log("amicitia: inactive; original P5R menus retained");
-        return;
-    }
-
-    // P5R Switch (PlatformType.New) uses loose RomFS hook files. These paths
-    // mirror ShrineFox's Switch builder output; no .PAC archives are registered.
-    static constexpr std::array<const char*, 3> hook_paths{{
-        "FIELD/FLDPACK/ETC/FIELD.BF",
-        "FIELD/ATDNGPACK/ETC/AT_DNG.BF",
-        "FIELD/DNGPACK/ETC/DUNGEON.BF",
-    }};
-    std::array<std::string, hook_paths.size()> hook_data;
-    for (size_t i = 0; i < hook_paths.size(); ++i) {
-#if defined(__ANDROID__)
-        hook_data[i] = plat::read_asset_file(std::string("amicitia/romfs/") + hook_paths[i]);
-#else
-        const auto path = std::filesystem::u8path(plat::data_root()) /
-                          "amicitia" / "romfs" / hook_paths[i];
-        std::ifstream file(path, std::ios::binary);
-        if (file) hook_data[i].assign(std::istreambuf_iterator<char>(file),
-                                      std::istreambuf_iterator<char>());
-#endif
-        if (hook_data[i].size() < 256) {
-            log("amicitia: Switch hook missing or invalid: %s; original game files retained",
-                hook_paths[i]);
-            return;
+        size_t applied = 0;
+        for (const CheatWrite& write : writes) {
+            const uint64_t addr = g_main_base + write.offset;
+            if (addr < g_main_base || module_at(addr) != main ||
+                module_at(addr + write.size - 1) != main) {
+                log("cheats: rejected out-of-module write %08x in %s", write.offset,
+                    path.filename().string().c_str());
+                continue;
+            }
+            const VmInfo vm = vm_query(addr);
+            if (vm.state == kMemFree || vm.state == kMemInaccessible) {
+                log("cheats: rejected unmapped write %08x in %s", write.offset,
+                    path.filename().string().c_str());
+                continue;
+            }
+            write_guest_memory(addr, &write.value, write.size);
+            applied++;
         }
+
+        total_applied += applied;
+        log("cheats: %s matched; applied %zu writes%s", path.filename().string().c_str(), applied,
+            unsupported ? "; unsupported instructions skipped" : "");
     }
 
-    std::string manifest;
-#if defined(__ANDROID__)
-    manifest = plat::read_asset_file("amicitia/romfs/AMICITIA_ASSETS.txt");
-#else
-    {
-        const auto path = std::filesystem::u8path(plat::data_root()) /
-                          "amicitia" / "romfs" / "AMICITIA_ASSETS.txt";
-        std::ifstream file(path, std::ios::binary);
-        if (file) manifest.assign(std::istreambuf_iterator<char>(file),
-                                  std::istreambuf_iterator<char>());
-    }
-#endif
-    if (manifest.empty()) {
-        log("amicitia: texture asset manifest missing; original game files retained");
-        return;
-    }
-
-    std::vector<std::pair<std::string, std::string>> texture_files;
-    std::istringstream manifest_lines(manifest);
-    std::string relative_path;
-    while (std::getline(manifest_lines, relative_path)) {
-        while (!relative_path.empty() &&
-               (relative_path.back() == '\r' || relative_path.back() == ' ' || relative_path.back() == '\t'))
-            relative_path.pop_back();
-        const size_t first = relative_path.find_first_not_of(" \t");
-        if (first == std::string::npos) continue;
-        relative_path.erase(0, first);
-        const auto rel = std::filesystem::u8path(relative_path).lexically_normal();
-        if (rel.empty() || rel.is_absolute() || relative_path.find("..") != std::string::npos) {
-            log("amicitia: rejected invalid texture asset path");
-            return;
-        }
-        std::string data;
-#if defined(__ANDROID__)
-        data = plat::read_asset_file("amicitia/romfs/" + relative_path);
-#else
-        const auto path = std::filesystem::u8path(plat::data_root()) /
-                          "amicitia" / "romfs" / rel;
-        std::ifstream file(path, std::ios::binary);
-        if (file) data.assign(std::istreambuf_iterator<char>(file),
-                              std::istreambuf_iterator<char>());
-#endif
-        if (data.empty()) {
-            log("amicitia: required texture asset missing: %s; original game files retained",
-                relative_path.c_str());
-            return;
-        }
-        texture_files.emplace_back(relative_path, std::move(data));
-    }
-    if (texture_files.empty()) {
-        log("amicitia: texture asset manifest contained no files; original game files retained");
-        return;
-    }
-
-    // Install only after every hook and texture has been loaded and validated.
-    for (size_t i = 0; i < hook_paths.size(); ++i) {
-        add_virtual_file(hook_paths[i], std::move(hook_data[i]));
-        log("amicitia: registered Switch loose hook %s", hook_paths[i]);
-    }
-    for (auto& asset : texture_files)
-        add_virtual_file(asset.first, std::move(asset.second));
-
-    log("amicitia: original Switch trainer installed; three loose FlowScript hooks and %zu texture assets",
-        texture_files.size());
+    log("cheats: %zu matching file(s), %zu memory writes applied", matching_files, total_applied);
 }
 
 }  // namespace
-
-namespace game::amicitia {
-bool active() {
-    std::lock_guard lk(g_amicitia_cheats_mutex);
-    return g_amicitia_scanned && !g_amicitia_cheats.empty();
-}
-}  // namespace game::amicitia
-
-// Switch FlowScript owns the trainer UI and navigation. Android touch controls
-// and physical controllers both feed the same Npad state; never consume its buttons.
-uint64_t game::filter_input(uint64_t buttons) { return buttons; }
-
-// Amicitia is rendered by P5R's FlowScript UI, not by an Android-side overlay.
-size_t game::overlay_shapes(plat::OverlayShape*, size_t) { return 0; }
 
 NX_HLE("fputs", fputs_logged);
 
@@ -1000,8 +887,7 @@ void game::after_init() {
         } else {
             log("p5r: frame interval setter not found; keeping the game's own 30 fps");
         }
-        load_amicitia_cheats();
-        install_amicitia_menu();
+        load_and_apply_cheats();
     } else {
         log("p5r: nnMain not found; cheats were not loaded");
     }

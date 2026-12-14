@@ -2,10 +2,7 @@
 // (CMake: -DNX_GAME=<game>); everything that only makes sense for one game lives there.
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
-
-namespace nx::plat { struct OverlayShape; }
 
 namespace nx::game {
 
@@ -30,7 +27,5 @@ void after_init();
 void renderer_start();
 // The first frame was presented.
 void first_frame();
-uint64_t filter_input(uint64_t buttons);
-size_t overlay_shapes(plat::OverlayShape* out, size_t max);
 
 }  // namespace nx::game

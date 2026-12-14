@@ -73,12 +73,6 @@ fi
 
 export VULKAN_SDK="${VULKAN_SDK:-$(brew --prefix vulkan-headers 2>/dev/null || true)}"
 
-amicitia_assets=""
-if [ "$game" = "p5r" ]; then
-    amicitia_assets="$priv/amicitia_assets"
-    python3 "$root/tools/build_amicitia.py" --output "$amicitia_assets"
-fi
-
 if [ "$nce" = 1 ]; then
     out="$priv/apk_nce"
     build="$priv/ba_nce"
@@ -128,22 +122,6 @@ cmake --build "$build" --target "${targets[@]}"
 rm -rf "$out"
 mkdir -p "$out/lib/arm64-v8a" "$out/res"
 
-if [ "$game" = "p5r" ]; then
-    for hook in FLDPACK/ETC/FIELD.BF ATDNGPACK/ETC/AT_DNG.BF DNGPACK/ETC/DUNGEON.BF; do
-        hook_file="$amicitia_assets/romfs/FIELD/$hook"
-        if [ ! -s "$hook_file" ]; then
-            echo "ERROR: Amicitia Switch loose hook was not generated: $hook_file" >&2
-            exit 1
-        fi
-    done
-    if [ ! -s "$amicitia_assets/romfs/AMICITIA_ASSETS.txt" ]; then
-        echo "ERROR: Amicitia texture asset manifest is missing." >&2
-        exit 1
-    fi
-    mkdir -p "$out/assets/amicitia/romfs"
-    cp -R "$amicitia_assets/romfs/." "$out/assets/amicitia/romfs/"
-fi
-
 if [ -n "$strip_bin" ] && [ -x "$strip_bin" ]; then
     "$strip_bin" --strip-unneeded -o "$out/lib/arm64-v8a/lib${game}.so" "$build/lib${game}.so"
 else
@@ -183,12 +161,6 @@ if [ -n "$icon_res" ]; then
 fi
 
 "$bt/aapt2" link -o "$out/base.apk" -I "$jar" --manifest "$manifest" "${res_zips[@]}"
-
-# Package Amicitia Switch loose RomFS hooks and menu textures as APK assets.
-# The runtime overlays them only after at least one valid P5R cheat entry is detected.
-if [ -d "$out/assets" ]; then
-    (cd "$out" && zip -q -r base.apk assets/)
-fi
 
 # Native libraries into APK
 (cd "$out" && zip -q -r base.apk lib/)
