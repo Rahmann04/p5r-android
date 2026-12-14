@@ -137,6 +137,12 @@ std::string cstr(uint64_t p) { return p ? std::string(reinterpret_cast<const cha
 std::map<std::string, bool> g_image_mounts;
 fs::path mod_file(const std::string& rel);
 
+// Multi-CPK declarations are used by resolve() before the mod scanner definitions below.
+bool g_multi_cpk_enabled = false;
+bool is_patch_cpk_rel(const std::string& rel);
+bool game_patch_cpk_exists();
+fs::path mod_file_lowest(const std::string& rel);
+
 // "mount:/a/b" -> host path; empty when the mount is unknown.
 fs::path resolve(const std::string& guest) {
     auto colon = guest.find(':');
@@ -147,7 +153,13 @@ fs::path resolve(const std::string& guest) {
     std::string rest = guest.substr(colon + 1);
     while (!rest.empty() && (rest[0] == '/' || rest[0] == '\\')) rest.erase(0, 1);
     if (m == "rom" || g_image_mounts.count(m)) {
-        if (fs::path mp = mod_file(rest); !mp.empty()) return mp;
+        if (g_multi_cpk_enabled && is_patch_cpk_rel(rest)) {
+            if (!game_patch_cpk_exists()) {
+                if (fs::path mp = mod_file_lowest(rest); !mp.empty()) return mp;
+            }
+        } else if (fs::path mp = mod_file(rest); !mp.empty()) {
+            return mp;
+        }
     }
     return it->second / fs::u8path(rest);
 }
@@ -174,6 +186,27 @@ bool image_rel(const std::string& guest, std::string& rel) {
 // Callers hold g_fs.
 std::vector<fs::path> g_mod_roots;  // low priority first
 const nxi::GameImage::Entry kModDir{0, 0, true};
+bool g_cpk_hook_attempted = false;
+uint64_t g_original_cpk_bind = 0;
+std::mutex g_cpk_bind_lock;
+std::unordered_map<uint64_t, bool> g_cpk_bound_binders;
+
+bool is_patch_cpk_rel(const std::string& rel) {
+    std::string key = rel;
+    for (char& ch : key) {
+        if (ch == '\\\\') ch = '/';
+        ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return key == "cpk/patch1.cpk";
+}
+
+bool game_patch_cpk_exists() {
+    const nxi::GameImage* img = game_image();
+    if (!img) return false;
+    const auto* e = img->find("CPK/PATCH1.CPK");
+    if (!e) e = img->find("cpk/patch1.cpk");
+    return e && !e->dir;
+}
 
 fs::path find_case_insensitive(const fs::path& base, const std::string& rel) {
     fs::path current = base;
@@ -376,6 +409,117 @@ fs::path mod_file(const std::string& rel) {
     return {};
 }
 
+// The lowest-priority mod file; used as the seed archive only when the game has no original PATCH1.CPK.
+fs::path mod_file_lowest(const std::string& rel) {
+    if (g_mod_roots.empty() || rel.empty() || !safe_rel(rel)) return {};
+    std::error_code ec;
+    for (const auto& root : g_mod_roots) {
+        fs::path p = root / fs::u8path(rel);
+        if (fs::is_regular_file(p, ec)) return p;
+        fs::path ci = find_case_insensitive(root, rel);
+        if (!ci.empty() && fs::is_regular_file(ci, ec)) return ci;
+    }
+    return {};
+}
+
+// CRI receives a normal Switch-style mount path. The HLE sd: mount maps it to the selected Android data root.
+std::vector<std::string> mod_cpk_guest_paths() {
+    std::lock_guard lk(g_fs);
+    std::vector<std::string> paths;
+    std::unordered_map<std::string, bool> seen;
+    for (const auto& root : g_mod_roots) {
+        fs::path cpk = find_case_insensitive(root, "CPK/PATCH1.CPK");
+        if (cpk.empty()) continue;
+        fs::path rel = cpk.lexically_relative(data_root());
+        if (rel.empty() || rel.is_absolute()) continue;
+        std::string key = utf8(rel);
+        for (char& ch : key) {
+            if (ch == '\\\\') ch = '/';
+            ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        if (!seen.emplace(key, true).second) continue;
+        std::string guest = "sd:/" + utf8(rel);
+        for (char& ch : guest) if (ch == '\\\\') ch = '/';
+        paths.push_back(std::move(guest));  // g_mod_roots is low-to-high priority: later binds win.
+    }
+    return paths;
+}
+
+bool read_guest_c_string(uint64_t address, std::string& out) {
+    if (address < kAddressSpaceBase || address >= kAddressSpaceBase + kAddressSpaceSize) return false;
+    out.clear();
+    for (size_t i = 0; i < 1024; ++i) {
+        const uint64_t at = address + i;
+        if (at >= kAddressSpaceBase + kAddressSpaceSize) return false;
+        const VmInfo vm = vm_query(at);
+        if (vm.state == kMemFree || vm.state == kMemInaccessible || at < vm.addr || at >= vm.addr + vm.size)
+            return false;
+        const char ch = *reinterpret_cast<const char*>(at);
+        if (!ch) return true;
+        out.push_back(ch);
+    }
+    return false;
+}
+
+bool is_patch_cpk_guest_path(const std::string& path) {
+    std::string key = path;
+    for (char& ch : key) {
+        if (ch == '\\\\') ch = '/';
+        ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return key == "cpk/patch1.cpk" || key.ends_with("/cpk/patch1.cpk");
+}
+
+// CRI's binder accepts multiple independent CPK sources. Preserve the game's own bind, then append every mod archive
+// in the existing LayeredFS priority order. No archive is merged, copied, or unpacked.
+void cpk_bind_hook(CPU& c) {
+    const uint64_t binder = c.x[0];
+    std::string source_path;
+    const bool is_patch = read_guest_c_string(c.x[1], source_path) && is_patch_cpk_guest_path(source_path);
+
+    call(c, g_original_cpk_bind);
+    const uint64_t original_result = c.x[0];
+    if (!is_patch || int32_t(original_result) != 1) return;
+
+    {
+        std::lock_guard lk(g_cpk_bind_lock);
+        if (!g_cpk_bound_binders.emplace(binder, true).second) {
+            c.x[0] = original_result;
+            return;
+        }
+    }
+
+    const std::vector<std::string> paths = mod_cpk_guest_paths();
+    const size_t first = game_patch_cpk_exists() ? 0 : 1;  // if absent, the first mod was opened as the seed archive.
+    for (size_t i = first; i < paths.size(); ++i) {
+        c.x[0] = binder;
+        c.x[1] = reinterpret_cast<uint64_t>(paths[i].c_str());
+        call(c, g_original_cpk_bind);
+        const int result = int32_t(c.x[0]);
+        log("fs: CRI mod CPK bind %s -> %d", paths[i].c_str(), result);
+        if (result != 1) log("fs: CRI mod CPK skipped after bind failure: %s", paths[i].c_str());
+    }
+    c.x[0] = original_result;
+}
+
+void install_multi_cpk_hook() {
+    if (g_cpk_hook_attempted) return;
+    g_cpk_hook_attempted = true;
+    const LoadedModule* main = module_at(find_symbol("nnMain"));
+    if (!main) {
+        log("fs: multi-CPK disabled: main module was not found");
+        return;
+    }
+    // CRIWARE CPK binder entry used by P5R and the p5rcbt multi-CPK binder.
+    g_original_cpk_bind = hook_function(main->base + 0x8a92e0, cpk_bind_hook);
+    if (!g_original_cpk_bind) {
+        log("fs: multi-CPK disabled: CRI binder hook at main+0x8a92e0 could not be installed");
+        return;
+    }
+    g_multi_cpk_enabled = true;
+    log("fs: multi-CPK enabled: separate PATCH1.CPK archives will bind in .load_order priority");
+}
+
 bool mod_has_dir(const std::string& rel) {
     if (g_mod_roots.empty() || !safe_rel(rel)) return false;
     std::error_code ec;
@@ -400,6 +544,8 @@ void MountRom(CPU& c) {
     std::lock_guard lk(g_fs);
     std::string name = cstr(c.x[0]);
     scan_mods();
+    if (!g_mounts.count("sd")) mount("sd", data_root());
+    install_multi_cpk_hook();
     if (game_image()) {
         g_mounts[name] = data_root() / "extract" / "romfs";
         g_image_mounts[name] = true;
@@ -500,7 +646,14 @@ void GetEntryType(CPU& c) {  // (DirectoryEntryType* out, path)
         return;
     }
     if (std::string rel; image_rel(guest, rel)) {
-        if (find_virtual_str(rel) || !mod_file(rel).empty()) {
+        if (g_multi_cpk_enabled && is_patch_cpk_rel(rel)) {
+            const nxi::GameImage::Entry* patch = game_image()->find(rel);
+            if ((patch && !patch->dir) || (!patch && !mod_file_lowest(rel).empty())) {
+                st<uint32_t>(c.x[0], 1);
+                c.x[0] = kOk;
+                return;
+            }
+        } else if (find_virtual_str(rel) || !mod_file(rel).empty()) {
             st<uint32_t>(c.x[0], 1);
             c.x[0] = kOk;
             return;
@@ -542,8 +695,15 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         return;
     }
     if (std::string rel; image_rel(guest, rel)) {  // the game image's RomFS: read only
-        if (fs::path mp = mod_file(rel); !mp.empty()) {  // a mod's file replaces (or adds to) the game's
-            if (FILE* f = plat::fopen_utf8(utf8(mp), "rb")) {
+        fs::path mod_path;
+        if (g_multi_cpk_enabled && is_patch_cpk_rel(rel)) {
+            const nxi::GameImage::Entry* original = game_image()->find(rel);
+            if (!original || original->dir) mod_path = mod_file_lowest(rel);
+        } else {
+            mod_path = mod_file(rel);
+        }
+        if (!mod_path.empty()) {  // a mod's file replaces (or adds to) the game's
+            if (FILE* f = plat::fopen_utf8(utf8(mod_path), "rb")) {
                 uint64_t h = g_next++;
                 g_files[h] = std::make_shared<File>(f, guest);
                 st<uint64_t>(c.x[0], h);
