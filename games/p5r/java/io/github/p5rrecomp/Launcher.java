@@ -1584,6 +1584,14 @@ public class Launcher extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(4), 0, dp(16));
 
+        TextView modsInfo = new TextView(this);
+        modsInfo.setText("Mods are loaded from bottom to top. The top entry has the highest priority and overrides conflicting files from lower entries.");
+        modsInfo.setTypeface(P5Theme.bodyRegular());
+        modsInfo.setTextSize(12f);
+        modsInfo.setTextColor(P5Theme.MUTED_TEXT);
+        modsInfo.setPadding(dp(8), dp(2), dp(8), dp(12));
+        list.addView(modsInfo);
+
         P5Views.AngledRowLayout actions = new P5Views.AngledRowLayout(this);
         LinearLayout actionText = new LinearLayout(this);
         actionText.setOrientation(LinearLayout.VERTICAL);
