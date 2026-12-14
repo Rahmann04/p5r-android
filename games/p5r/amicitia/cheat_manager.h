@@ -1,11 +1,7 @@
 #pragma once
 
-#include <cstddef>
-#include <string>
-
 namespace nx::game::amicitia {
+// True only after startup scanning finds at least one structurally valid cheat
+// for the supported P5R Title ID and Build ID. This gates the native Switch trainer.
 bool active();
-std::size_t cheat_count();
-std::string cheat_name(std::size_t index);
-bool execute_cheat(std::size_t index);
 }  // namespace nx::game::amicitia

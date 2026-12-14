@@ -2,6 +2,7 @@
 // game, and what only P5R needs. The game draws through NVN (Atlus' GFD engine); its shaders live in the GFD shader
 // caches BASE/GFDNXHHPRESET*.GSC of ALL_USEU.CPK (tools/gsc_shaders.py). Notes: games/p5r/PROGRESO.md.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -701,15 +702,11 @@ void cull_job_hook(CPU& c) {
 struct CheatWrite { uint32_t offset; uint64_t value; uint8_t size; };
 struct CheatEntry {
     std::string name;
-    std::string source;
     std::vector<CheatWrite> writes;
 };
 std::vector<CheatEntry> g_amicitia_cheats;
 std::mutex g_amicitia_cheats_mutex;
 bool g_amicitia_scanned = false;
-std::atomic<bool> g_amicitia_menu_installed{false};
-std::atomic<bool> g_amicitia_picker_open{false};
-std::atomic<size_t> g_amicitia_selected{0};
 
 bool cheat_hex(const std::string& token, uint64_t& value) {
     try { size_t used = 0; value = std::stoull(token, &used, 16); return used == token.size(); }
@@ -774,7 +771,7 @@ void load_amicitia_cheats() {
                 bool safe = true;
                 for (const auto& write : section_writes)
                     if (!cheat_write_is_safe(write, main)) { safe = false; break; }
-                if (safe) detected.push_back({section, path.filename().string(), section_writes});
+                if (safe) detected.push_back({section, section_writes});
                 else log("amicitia: rejected unsafe section '%s' in %s",
                          section.c_str(), path.filename().string().c_str());
             }
@@ -835,41 +832,100 @@ void load_amicitia_cheats() {
 }
 
 void install_amicitia_menu() {
-    if (!nx::game::amicitia::active()) return;
-#if defined(__ANDROID__)
-    std::string menu = plat::read_asset_file("amicitia/romfs/FIELD/ETC/FIELD.BF");
-#else
-    std::string menu;
-    const auto path = std::filesystem::u8path(plat::data_root()) /
-                      "amicitia" / "romfs" / "FIELD" / "ETC" / "FIELD.BF";
-    std::ifstream file(path, std::ios::binary);
-    if (file) menu.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-#endif
-    if (menu.empty()) {
-        log("amicitia: valid cheats found, but the compiled Switch menu asset is unavailable; original Square menu retained");
+    if (!nx::game::amicitia::active()) {
+        log("amicitia: inactive; original P5R menus retained");
         return;
     }
-    add_virtual_file("FIELD/ETC/FIELD.BF", std::move(menu));
-    g_amicitia_menu_installed.store(true, std::memory_order_release);
-    log("amicitia: Amicitia Switch field hook installed; Y/Square opens the in-game trainer");
-}
 
-bool execute_amicitia_cheat(size_t index) {
-    std::lock_guard lk(g_amicitia_cheats_mutex);
-    if (!g_amicitia_scanned || index >= g_amicitia_cheats.size()) return false;
-    const LoadedModule* main = g_main_base ? module_at(g_main_base) : nullptr;
-    if (!main) return false;
-    const CheatEntry& entry = g_amicitia_cheats[index];
-    // Revalidate every address before any write, preventing partial execution.
-    for (const auto& write : entry.writes)
-        if (!cheat_write_is_safe(write, main)) {
-            log("amicitia: execution cancelled; unsafe destination in '%s'", entry.name.c_str());
-            return false;
+    struct ArchiveAsset { const char* romfs_path; const char* asset_path; };
+    static constexpr std::array<ArchiveAsset, 3> archives{{
+        {"FIELD/FLDPACK.PAC", "amicitia/romfs/FIELD/FLDPACK.PAC"},
+        {"FIELD/ATDNGPACK.PAC", "amicitia/romfs/FIELD/ATDNGPACK.PAC"},
+        {"FIELD/DNGPACK.PAC", "amicitia/romfs/FIELD/DNGPACK.PAC"},
+    }};
+    std::array<std::string, archives.size()> archive_data;
+
+    // Validate every replacement archive and texture before changing the virtual RomFS.
+    for (size_t i = 0; i < archives.size(); ++i) {
+#if defined(__ANDROID__)
+        archive_data[i] = plat::read_asset_file(archives[i].asset_path);
+#else
+        const auto path = std::filesystem::u8path(plat::data_root()) /
+                          "amicitia" / "romfs" / archives[i].romfs_path;
+        std::ifstream file(path, std::ios::binary);
+        if (file) archive_data[i].assign(std::istreambuf_iterator<char>(file),
+                                         std::istreambuf_iterator<char>());
+#endif
+        if (archive_data[i].size() < 256) {
+            log("amicitia: replacement archive missing or invalid: %s; original game files retained",
+                archives[i].asset_path);
+            return;
         }
-    for (const auto& write : entry.writes)
-        write_guest_memory(g_main_base + write.offset, &write.value, write.size);
-    log("amicitia: executed '%s' (%zu writes)", entry.name.c_str(), entry.writes.size());
-    return true;
+    }
+
+    std::string manifest;
+#if defined(__ANDROID__)
+    manifest = plat::read_asset_file("amicitia/romfs/AMICITIA_ASSETS.txt");
+#else
+    {
+        const auto path = std::filesystem::u8path(plat::data_root()) /
+                          "amicitia" / "romfs" / "AMICITIA_ASSETS.txt";
+        std::ifstream file(path, std::ios::binary);
+        if (file) manifest.assign(std::istreambuf_iterator<char>(file),
+                                  std::istreambuf_iterator<char>());
+    }
+#endif
+    if (manifest.empty()) {
+        log("amicitia: texture asset manifest missing; original game files retained");
+        return;
+    }
+
+    std::vector<std::pair<std::string, std::string>> texture_files;
+    std::istringstream manifest_lines(manifest);
+    std::string relative_path;
+    while (std::getline(manifest_lines, relative_path)) {
+        while (!relative_path.empty() &&
+               (relative_path.back() == '\r' || relative_path.back() == ' ' || relative_path.back() == '\t'))
+            relative_path.pop_back();
+        const size_t first = relative_path.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        relative_path.erase(0, first);
+        const auto rel = std::filesystem::u8path(relative_path).lexically_normal();
+        if (rel.empty() || rel.is_absolute() || relative_path.find("..") != std::string::npos) {
+            log("amicitia: rejected invalid texture asset path");
+            return;
+        }
+        std::string data;
+#if defined(__ANDROID__)
+        data = plat::read_asset_file("amicitia/romfs/" + relative_path);
+#else
+        const auto path = std::filesystem::u8path(plat::data_root()) /
+                          "amicitia" / "romfs" / rel;
+        std::ifstream file(path, std::ios::binary);
+        if (file) data.assign(std::istreambuf_iterator<char>(file),
+                              std::istreambuf_iterator<char>());
+#endif
+        if (data.empty()) {
+            log("amicitia: required texture asset missing: %s; original game files retained",
+                relative_path.c_str());
+            return;
+        }
+        texture_files.emplace_back(relative_path, std::move(data));
+    }
+    if (texture_files.empty()) {
+        log("amicitia: texture asset manifest contained no files; original game files retained");
+        return;
+    }
+
+    // Install only after all data has been read successfully, so invalid/missing
+    // Amicitia assets can never leave the game with a partially replaced archive set.
+    for (size_t i = 0; i < archives.size(); ++i)
+        add_virtual_file(archives[i].romfs_path, std::move(archive_data[i]));
+    for (auto& asset : texture_files)
+        add_virtual_file(asset.first, std::move(asset.second));
+
+    log("amicitia: native Switch trainer installed; field, Mementos and palace hooks plus %zu texture assets",
+        texture_files.size());
 }
 
 }  // namespace
@@ -879,106 +935,14 @@ bool active() {
     std::lock_guard lk(g_amicitia_cheats_mutex);
     return g_amicitia_scanned && !g_amicitia_cheats.empty();
 }
-std::size_t cheat_count() {
-    std::lock_guard lk(g_amicitia_cheats_mutex);
-    return g_amicitia_cheats.size();
-}
-std::string cheat_name(std::size_t index) {
-    std::lock_guard lk(g_amicitia_cheats_mutex);
-    return index < g_amicitia_cheats.size() ? g_amicitia_cheats[index].name : std::string{};
-}
-bool execute_cheat(std::size_t index) { return execute_amicitia_cheat(index); }
 }  // namespace game::amicitia
-uint64_t game::filter_input(uint64_t buttons) {
-    static uint64_t previous = 0;
-    const uint64_t pressed = buttons & ~previous;
-    previous = buttons;
 
-    if (!g_amicitia_menu_installed.load(std::memory_order_acquire) || !game::amicitia::active()) {
-        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
-        return buttons;
-    }
+// Switch FlowScript owns the trainer UI and navigation. Android touch controls
+// and physical controllers both feed the same Npad state; never consume its buttons.
+uint64_t game::filter_input(uint64_t buttons) { return buttons; }
 
-    const size_t count = game::amicitia::cheat_count();
-    if (!count) {
-        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
-        return buttons;
-    }
-
-    bool open = g_amicitia_picker_open.load(std::memory_order_relaxed);
-    if (pressed & plat::kY) {
-        open = !open;
-        g_amicitia_picker_open.store(open, std::memory_order_relaxed);
-        if (open) {
-            const size_t selected = std::min(g_amicitia_selected.load(), count - 1);
-            g_amicitia_selected.store(selected);
-            const std::string name = game::amicitia::cheat_name(selected);
-            char message[256];
-            std::snprintf(message, sizeof(message), "Amicitia %zu/%zu: %s | Up/Down select, A apply, B back",
-                          selected + 1, count, name.c_str());
-            plat::show_toast(message);
-        } else {
-            buttons &= ~plat::kY;
-        }
-    }
-
-    if (!open) return buttons;
-
-    size_t selected = std::min(g_amicitia_selected.load(), count - 1);
-    if (pressed & plat::kUp) {
-        selected = selected ? selected - 1 : count - 1;
-        g_amicitia_selected.store(selected);
-    } else if (pressed & plat::kDown) {
-        selected = (selected + 1) % count;
-        g_amicitia_selected.store(selected);
-    }
-    if (pressed & (plat::kUp | plat::kDown)) {
-        const std::string name = game::amicitia::cheat_name(selected);
-        char message[256];
-        std::snprintf(message, sizeof(message), "Amicitia %zu/%zu: %s", selected + 1, count, name.c_str());
-        plat::show_toast(message);
-    }
-    buttons &= ~(plat::kUp | plat::kDown);
-
-    if (pressed & plat::kA) {
-        const std::string name = game::amicitia::cheat_name(selected);
-        const bool ok = game::amicitia::execute_cheat(selected);
-        char message[256];
-        std::snprintf(message, sizeof(message), "%s: %s", ok ? "Applied" : "Failed", name.c_str());
-        plat::show_toast(message);
-    }
-    buttons &= ~plat::kA;
-
-    if (pressed & plat::kB)
-        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
-    if (pressed & (plat::kMinus | plat::kZL))
-        g_amicitia_picker_open.store(false, std::memory_order_relaxed);
-
-    return buttons;
-}
-
-size_t game::overlay_shapes(plat::OverlayShape* out, size_t max) {
-    if (!out || !max || !g_amicitia_picker_open.load(std::memory_order_relaxed) ||
-        !g_amicitia_menu_installed.load(std::memory_order_acquire)) return 0;
-    const size_t count = game::amicitia::cheat_count();
-    if (!count) return 0;
-    constexpr size_t page_size = 12;
-    const size_t selected = std::min(g_amicitia_selected.load(), count - 1);
-    const size_t first = (selected / page_size) * page_size;
-    const size_t shown = std::min({page_size, count - first, max});
-    for (size_t i = 0; i < shown; ++i) {
-        const size_t index = first + i;
-        const size_t number = (index + 1) % 100;
-        const uint32_t ones = 15u + uint32_t(number % 10);
-        const uint32_t tens = number >= 10 ? 15u + uint32_t(number / 10) : 0u;
-        const uint32_t label = ones | (tens << 5);
-        const float x = 0.34f + float(i % 3) * 0.16f;
-        const float y = 0.34f + float(i / 3) * 0.105f;
-        out[i] = {x, y, 0.036f, index == selected ? 0.95f : 0.48f, label};
-    }
-    return shown;
-}
-
+// Amicitia is rendered by P5R's FlowScript UI, not by an Android-side overlay.
+size_t game::overlay_shapes(plat::OverlayShape*, size_t) { return 0; }
 
 NX_HLE("fputs", fputs_logged);
 

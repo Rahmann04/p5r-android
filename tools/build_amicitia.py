@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the Amicitia P5R Switch field hook into an APK asset.
+"""Build the original Amicitia P5R Switch trainer archives and texture assets.
 
-The original trainer runs inside P5R's FlowScript VM. This script compiles the
-Switch-targeted source using AtlusScriptCompiler and the Royal field.bf from
-Amicitia's fldPack.pac. No game files supplied by the player are modified.
+The trainer runs inside P5R's FlowScript VM. This script compiles the Switch
+hooks, patches the Royal PAK archives, and packages the original menu textures.
+No game files supplied by the player are modified.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from amicitia_pak import read_pak, self_test as pak_self_test
+from amicitia_pak import read_pak, write_pak, self_test as pak_self_test
 
 AMICITIA_REPO = "https://github.com/ShrineFox/Persona-5-Mod-Menu.git"
 AMICITIA_COMMIT = "10cb31e5135a1685a753999fbde71a1b61fe66cc"
@@ -35,20 +35,21 @@ def checkout(repo: str, commit: str, destination: Path) -> None:
     run(["git", "-C", str(destination), "checkout", "--detach", "FETCH_HEAD"])
 
 
-def extract_royal_field_script(amicitia_root: Path) -> Path:
-    pac = amicitia_root / "Assets" / "Royal" / "field" / "fldPack.pac"
+def extract_royal_field_script(amicitia_root: Path, archive_name: str, script_name: str) -> Path:
+    pac = amicitia_root / "Assets" / "Royal" / "field" / archive_name
     if not pac.is_file():
         raise FileNotFoundError(f"Missing Amicitia Royal Switch archive: {pac}")
     _, _, _, entries = read_pak(pac.read_bytes())
+    wanted = script_name.lower()
     matches = [(name, payload) for name, payload in entries
-               if PurePosixPath(name.replace("\\", "/")).name.lower() == "field.bf"]
+               if PurePosixPath(name.replace("\\", "/")).name.lower() == wanted]
     if not matches:
-        raise RuntimeError("fldPack.pac does not contain the required field.bf base script")
-    target = amicitia_root / "Assets" / "Royal" / "field" / "etc" / "field.bf"
+        raise RuntimeError(f"{archive_name} does not contain the required {script_name} base script")
+    target = amicitia_root / "Assets" / "Royal" / "field" / "etc" / script_name.lower()
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(matches[-1][1])
     if target.stat().st_size < 256:
-        raise RuntimeError("Extracted field.bf is unexpectedly small")
+        raise RuntimeError(f"Extracted {script_name} is unexpectedly small")
     return target
 
 
@@ -127,8 +128,14 @@ def build(output: Path) -> None:
         checkout(AMICITIA_REPO, AMICITIA_COMMIT, amicitia)
         checkout(COMPILER_REPO, COMPILER_COMMIT, compiler_source)
 
-        base_script = extract_royal_field_script(amicitia)
-        print(f"Extracted Royal Switch base script: {base_script} ({base_script.stat().st_size} bytes)")
+        hook_specs = (
+            ("field.flow", "fldPack.pac", "field.bf", "FIELD.BF"),
+            ("at_dng.flow", "atDngPack.pac", "at_dng.bf", "AT_DNG.BF"),
+            ("dungeon.flow", "dngPack.pac", "dungeon.bf", "DUNGEON.BF"),
+        )
+        for _, archive_name, script_name, _ in hook_specs:
+            base_script = extract_royal_field_script(amicitia, archive_name, script_name)
+            print(f"Extracted Royal Switch base script: {base_script} ({base_script.stat().st_size} bytes)")
 
         scripts_temp = temp / "Scripts"
         shutil.copytree(amicitia / "Scripts", scripts_temp)
@@ -149,34 +156,73 @@ def build(output: Path) -> None:
         if not compiler_dll.is_file():
             raise RuntimeError("AtlusScriptCompiler publish did not produce AtlusScriptCompiler.dll")
 
-        hook_source = scripts_temp / "Hook" / "FIELD" / "ETC" / "field.flow"
-        if not hook_source.is_file():
-            raise FileNotFoundError(f"Missing Amicitia field hook: {hook_source}")
-        compiled = temp / "compiled" / "FIELD" / "ETC" / "FIELD.BF"
-        compiled.parent.mkdir(parents=True, exist_ok=True)
-        run([
-            "dotnet", str(compiler_dll), str(hook_source), "-Compile",
-            "-OutFormat", "V3BE", "-Encoding", "P5R_EFIGS",
-            "-Library", "P5R", "-Out", str(compiled), "-Hook"
-        ], cwd=compiler_out)
-        if not compiled.is_file() or compiled.stat().st_size < 256:
-            raise RuntimeError("AtlusScriptCompiler did not produce a valid Switch field hook")
-        # Read the emitted BF back through the same compiler before packaging it.
-        run([
-            "dotnet", str(compiler_dll), str(compiled), "-Decompile",
-            "-Encoding", "P5R_EFIGS", "-Library", "P5R"
-        ], cwd=compiler_out)
+        destination_dir = output / "romfs" / "FIELD"
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        for source_name, archive_name, script_name, output_name in hook_specs:
+            hook_source = scripts_temp / "Hook" / "FIELD" / "ETC" / source_name
+            if not hook_source.is_file():
+                raise FileNotFoundError(f"Missing Amicitia Switch hook: {hook_source}")
+            compiled = temp / "compiled" / "FIELD" / "ETC" / output_name
+            compiled.parent.mkdir(parents=True, exist_ok=True)
+            run([
+                "dotnet", str(compiler_dll), str(hook_source), "-Compile",
+                "-OutFormat", "V3BE", "-Encoding", "P5R_EFIGS",
+                "-Library", "P5R", "-Out", str(compiled), "-Hook"
+            ], cwd=compiler_out)
+            if not compiled.is_file() or compiled.stat().st_size < 256:
+                raise RuntimeError(f"AtlusScriptCompiler did not produce a valid Switch hook: {output_name}")
+            run([
+                "dotnet", str(compiler_dll), str(compiled), "-Decompile",
+                "-Encoding", "P5R_EFIGS", "-Library", "P5R"
+            ], cwd=compiler_out)
 
-        destination = output / "romfs" / "FIELD" / "ETC" / "FIELD.BF"
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(compiled, destination)
+            source_archive = amicitia / "Assets" / "Royal" / "field" / archive_name
+            version, endian, name_size, entries = read_pak(source_archive.read_bytes())
+            replacements = 0
+            compiled_bytes = compiled.read_bytes()
+            for index, (entry_name, payload) in enumerate(entries):
+                if PurePosixPath(entry_name.replace("\\", "/")).name.lower() == script_name:
+                    entries[index] = (entry_name, compiled_bytes)
+                    replacements += 1
+            if replacements != 1:
+                raise RuntimeError(
+                    f"Expected exactly one {script_name} entry in {archive_name}, found {replacements}"
+                )
+
+            packed = write_pak(version, endian, name_size, entries)
+            _, _, _, verified_entries = read_pak(packed)
+            verified = [payload for name, payload in verified_entries
+                        if PurePosixPath(name.replace("\\", "/")).name.lower() == script_name]
+            if len(verified) != 1 or not verified[0].startswith(compiled_bytes):
+                raise RuntimeError(f"Repacked {archive_name} failed verification")
+            destination = destination_dir / archive_name.upper()
+            destination.write_bytes(packed)
+            print(f"Amicitia Switch archive ready: {destination} ({len(packed)} bytes)")
+
+        # The original Switch package also ships the menu's custom DDS texture files.
+        texture_root = amicitia / "Assets" / "test"
+        if not texture_root.is_dir():
+            raise FileNotFoundError(f"Missing Amicitia texture assets: {texture_root}")
+        texture_output = output / "romfs" / "test"
+        shutil.copytree(texture_root, texture_output, dirs_exist_ok=True)
+        texture_paths = sorted(
+            path.relative_to(output / "romfs").as_posix()
+            for path in texture_output.rglob("*") if path.is_file()
+        )
+        if not texture_paths:
+            raise RuntimeError("Amicitia texture asset directory is empty")
+        (output / "romfs" / "AMICITIA_ASSETS.txt").write_text(
+            "\n".join(texture_paths) + "\n", encoding="utf-8"
+        )
+
         (output / "BUILD_INFO.txt").write_text(
             f"Amicitia source: {AMICITIA_COMMIT}\n"
             f"Atlus Script Tools: {COMPILER_COMMIT}\n"
-            "Target: Persona 5 Royal Nintendo Switch, FlowScript V3BE, P5R_EFIGS\n",
+            "Target: Persona 5 Royal Nintendo Switch, FlowScript V3BE, P5R_EFIGS\n"
+            "Patched archives: FLDPACK.PAC, ATDNGPACK.PAC, DNGPACK.PAC\n"
+            f"Texture assets: {len(texture_paths)}\n",
             encoding="utf-8"
         )
-        print(f"Amicitia Switch hook ready: {destination} ({destination.stat().st_size} bytes)")
 
 
 def self_test() -> None:
