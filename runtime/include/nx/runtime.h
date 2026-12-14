@@ -2,7 +2,6 @@
 #pragma once
 
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -62,7 +61,6 @@ constexpr uint64_t kThunkBase = 0x6F00000000ull;
 void memory_init();
 bool commit(uint64_t addr, uint64_t size);   // make [addr, addr+size) read/write
 void decommit(uint64_t addr, uint64_t size);
-void write_guest_memory(uint64_t addr, const void* data, size_t size);
 uint64_t kernel_alloc(uint64_t size, uint64_t align = 0x1000);  // from the kernel region
 
 // Horizon memory states for QueryMemory.

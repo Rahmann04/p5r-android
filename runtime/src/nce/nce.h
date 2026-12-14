@@ -17,7 +17,6 @@
 // (write watches, crashes) finds what it would find on the host side.
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -35,9 +34,6 @@ void prepare_module(const LoadedModule& m);
 
 // Runs guest code at `target` on context c until it returns (call(), for every address outside the thunks).
 void enter(CPU& c, uint64_t target);
-
-// Safely patches executable guest code and clears the host instruction cache.
-void write_code(uint64_t addr, const void* data, size_t size);
 
 // Replaces the guest function at `addr` (a module's text) with fn, called as an HLE function. Returns an address
 // where the original function can still be called with call() (its first instruction moved, then a branch back),

@@ -58,13 +58,7 @@ constexpr uint64_t kMagic = 0x314B4C425F45434Eull;  // "NCE_BLK1"
 constexpr uint64_t kThunkExtra = 0x10000;  // after the thunk stubs: their copy of the common code
 constexpr uint64_t kRegionSize = 0x40000;  // stubs next to each module
 
-void write_code_impl(uint64_t addr, const void* data, size_t size);
-
 }  // namespace
-
-void write_code(uint64_t addr, const void* data, size_t size) {
-    write_code_impl(addr, data, size);
-}
 
 }  // namespace nx::nce
 
@@ -509,7 +503,7 @@ bool protect(uint64_t a, uint64_t size, int prot) {
 
 // Write code that may be running on other threads: read-write-execute while writing where the system allows it,
 // else briefly read-write.
-void write_code_impl(uint64_t a, const void* src, size_t size) {
+void write_code(uint64_t a, const void* src, size_t size) {
     const bool rwx = protect(a, size, PROT_READ | PROT_WRITE | PROT_EXEC);
     if (!rwx) protect(a, size, PROT_READ | PROT_WRITE);
     std::memcpy(reinterpret_cast<void*>(a), src, size);
@@ -766,7 +760,7 @@ uint64_t hook(uint64_t addr, HleFn fn) {
     protect(r.base, kRegionSize, PROT_READ | PROT_EXEC);
     clear_cache(from, r.cur - from);
     const uint32_t branch = b_to(addr, stub);
-    write_code_impl(addr, &branch, 4);
+    write_code(addr, &branch, 4);
     return original;
 }
 
