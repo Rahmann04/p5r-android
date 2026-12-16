@@ -790,6 +790,13 @@ public class Launcher extends Activity {
                 new String[] {"auto", "2", "4", "8", "16"},
                 new String[] {"AUTO", "2X", "4X", "8X", "16X"},
                 new String[] {"AUTO", "2X", "4X", "8X", "16X"}, 0, false));
+        options.add(new Option(TAB_PERFORMANCE, "NX_MALI_TRILINEAR",
+                "Filtro mipmap", "Mipmap Filtering",
+                "Auto mantiene trilineal en texturas base (Mali); Bilineal ahorra más GPU",
+                "Auto keeps trilinear on base textures (Mali); Bilinear saves max GPU",
+                new String[] {"auto", "0", "1"},
+                new String[] {"AUTO", "BILINEAL", "COMPLETO"},
+                new String[] {"AUTO", "BILINEAR", "FULL"}, 0, false));
         options.add(new Option(TAB_PERFORMANCE, "NX_SHADOWS",
                 "Sombras dinámicas", "Dynamic Shadows",
                 "Desactivarlas ahorra ~9% de GPU en escenas 3D",
@@ -3362,6 +3369,7 @@ public class Launcher extends Activity {
         }
         for (String k : new String[] {"RENDER_SCALE", "NX_ANISO_MAX", "NX_LOD_BIAS", "NX_SHOW_FPS"}) config.remove(k);
         if ("auto".equals(config.get("NX_MAX_ANISO"))) config.remove("NX_MAX_ANISO");
+        if ("auto".equals(config.get("NX_MALI_TRILINEAR"))) config.remove("NX_MALI_TRILINEAR");
         final String sharpMode = config.get("SHARPEN_MODE");
         config.put("NX_FSR", "fsr".equals(sharpMode) ? "1" : "0");
         config.put("NX_CAS", "cas".equals(sharpMode) ? "1" : "0");
