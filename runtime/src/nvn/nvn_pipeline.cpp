@@ -161,12 +161,16 @@ std::unordered_map<VkDescriptorSetLayout, std::array<uint32_t, 16>>& layout_coun
     return m;
 }
 
-VkDescriptorSetLayout set_layout(const std::vector<VkDescriptorSetLayoutBinding>& bindings) {
+VkDescriptorSetLayout set_layout(const std::vector<VkDescriptorSetLayoutBinding>& bindings, bool push_desc = false) {
     static std::map<std::string, VkDescriptorSetLayout> cache;
-    std::string key(reinterpret_cast<const char*>(bindings.data()), bindings.size() * sizeof(bindings[0]));
+    std::string key;
+    key.reserve(1 + bindings.size() * sizeof(bindings[0]));
+    key.push_back(push_desc ? 'P' : 'D');
+    key.append(reinterpret_cast<const char*>(bindings.data()), bindings.size() * sizeof(bindings[0]));
     auto& l = cache[key];
     if (!l) {
         VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        if (push_desc) ci.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
         ci.bindingCount = uint32_t(bindings.size());
         ci.pBindings = bindings.data();
         p_vkCreateDescriptorSetLayout(vk_device(), &ci, nullptr, &l);
@@ -329,13 +333,20 @@ const ProgramLayout& program_layout(const std::vector<const ShaderInfo*>& stages
             p.limits.maxDescriptorSetUniformBuffersDynamic);
         return p.limits.maxDescriptorSetUniformBuffersDynamic;
     }();
-    uint64_t dynamic = 0;
-    for (auto& [n, b] : sets[0])
-        if (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b.descriptorCount == 1 && n < 64) dynamic |= 1ull << n;
-    if (dynamic && uint32_t(__builtin_popcountll(dynamic)) <= max_dynamic) {
+    const bool use_push_set0 =
+        vk_push_descriptor_enabled() && !sets[0].empty() &&
+        sets[0].size() <= std::min<uint32_t>(vk_max_push_descriptors(), 32u);
+    if (use_push_set0) {
+        pl.push_set0 = true;
+    } else {
+        uint64_t dynamic = 0;
         for (auto& [n, b] : sets[0])
-            if (n < 64 && dynamic >> n & 1) b.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        pl.dynamic = dynamic;
+            if (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && b.descriptorCount == 1 && n < 64) dynamic |= 1ull << n;
+        if (dynamic && uint32_t(__builtin_popcountll(dynamic)) <= max_dynamic) {
+            for (auto& [n, b] : sets[0])
+                if (n < 64 && dynamic >> n & 1) b.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+            pl.dynamic = dynamic;
+        }
     }
     static const uint32_t max_dynamic_ssbo = [] {
         const char* e = std::getenv("NX_DYNAMIC_SSBO");
@@ -366,7 +377,7 @@ const ProgramLayout& program_layout(const std::vector<const ShaderInfo*>& stages
     for (int k = 0; k < 4; k++) {
         std::vector<VkDescriptorSetLayoutBinding> v;
         for (auto& [n, b] : sets[k]) v.push_back(b);
-        pl.sets[k] = set_layout(v);
+        pl.sets[k] = set_layout(v, k == 0 && pl.push_set0);
         if (trace)
             for (const VkDescriptorSetLayoutBinding& b : v)
                 log("nvn/vk: layout set %d binding %u: type %d count %u stages %#x", k, b.binding, int(b.descriptorType),
@@ -1261,7 +1272,18 @@ bool sampled_ready(uint64_t texture) {
     check_linear_content(*t);
     if (t->dirty && !t->image->rendered) return g_not_ready[1]++, false;
     if (t->has_writes.load(std::memory_order_acquire)) return g_not_ready[2]++, false;  // no lock (nvn.h)
-    const GpuImage& img = *t->image;
+    GpuImage& img = *t->image;
+    if (img.speculative_hoist && !img.rendered) {
+        img.speculative_hoist = false;
+        if (!t->stride && t->memory && t->storage_size && img.uploaded &&
+            img.upload_storage_size == t->storage_size && img.upload_sample_hash != 0) {
+            const uint64_t cur_h = tex_sample_hash(reinterpret_cast<const uint8_t*>(t->memory), t->storage_size);
+            if (cur_h != img.upload_sample_hash) {
+                t->mark_dirty(0, UINT64_MAX);
+                return g_not_ready[1]++, false;
+            }
+        }
+    }
     bool ok = img.rendered ? img.layout == VK_IMAGE_LAYOUT_GENERAL
                            : img.uploaded && img.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     if (!ok) g_not_ready[img.rendered ? 3 : !img.uploaded ? 4 : 5]++;

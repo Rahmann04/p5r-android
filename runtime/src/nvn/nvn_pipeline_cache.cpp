@@ -93,7 +93,8 @@ VkPipelineCache pipeline_cache() {
     VkPhysicalDeviceProperties p{};
     p_vkGetPhysicalDeviceProperties(vk_physical(), &p);
     char name[64];
-    std::snprintf(name, sizeof name, "/pipelines_%04x_%04x_v2.bin", p.vendorID, p.deviceID);
+    std::snprintf(name, sizeof name, "/pipelines_%04x_%04x_v2%s.bin", p.vendorID, p.deviceID,
+                  vk_push_descriptor_enabled() ? "_pd" : "");
     g_path = plat::data_root() + name;
 
     std::vector<uint8_t> data = read_cache_file(g_path);

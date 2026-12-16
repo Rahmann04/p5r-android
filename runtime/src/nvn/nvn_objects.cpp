@@ -257,19 +257,24 @@ std::map<uint64_t, std::set<uint64_t>>& pool_textures() {
 // (NVNmemoryPool*, ptrdiff_t offset, size_t size)
 void MemoryPoolFlushMappedRange(CPU& c) {
     uint64_t pool = c.x[0], off = c.x[1], size = c.x[2];
-    std::shared_lock lk(objects_lock());
-    auto it = pool_textures().find(pool);
-    if (it == pool_textures().end()) return;
-    for (uint64_t guest : it->second) {
-        auto o = objects().find(guest);
-        auto* t = o == objects().end() ? nullptr : dynamic_cast<Texture*>(o->second.get());
-        if (!t || t->offset >= off + size || t->offset + t->storage_size <= off) continue;
-        if (t->image) {  // rendered images ignore it (nvn_pipeline.cpp)
-            uint64_t base = std::max(off, t->offset), end = std::min(off + size, t->offset + t->storage_size);
-            t->mark_dirty(base - t->offset, end - t->offset);
-            film_trace(*t, "flushed", base - t->offset, end - t->offset);
+    std::vector<uint64_t> dirtied;
+    {
+        std::shared_lock lk(objects_lock());
+        auto it = pool_textures().find(pool);
+        if (it == pool_textures().end()) return;
+        for (uint64_t guest : it->second) {
+            auto o = objects().find(guest);
+            auto* t = o == objects().end() ? nullptr : dynamic_cast<Texture*>(o->second.get());
+            if (!t || t->offset >= off + size || t->offset + t->storage_size <= off) continue;
+            if (t->image) {  // rendered images ignore it (nvn_pipeline.cpp)
+                uint64_t base = std::max(off, t->offset), end = std::min(off + size, t->offset + t->storage_size);
+                t->mark_dirty(base - t->offset, end - t->offset);
+                film_trace(*t, "flushed", base - t->offset, end - t->offset);
+                if (!t->image->rendered && !(t->flags & 8)) dirtied.push_back(guest);
+            }
         }
     }
+    for (uint64_t guest : dirtied) note_texture_preupload(guest, 0, true);
 }
 // The CPU is about to read what the GPU wrote: with NX_ASYNC_GPU, compute results still in flight are waited for.
 void MemoryPoolInvalidateMappedRange(CPU&) {
@@ -657,13 +662,16 @@ void write_texels(CPU& c, uint64_t row_stride, uint64_t image_stride) {
             std::memcpy(w.data.data() + (z * rows + r) * row,
                         reinterpret_cast<const void*>(data + z * image_stride + r * row_stride), row);
     static std::map<uint64_t, uint64_t> counts;
-    std::lock_guard lk(objects_lock());
-    uint64_t n = ++counts[c.x[0]];
-    if (n == 1 || n == 100 || n == 1000)
-        log("nvn: WriteTexels #%llu into %llx (%ux%u fmt %#x): %ux%ux%u at %u,%u,%u level %u", (unsigned long long)n,
-            (unsigned long long)c.x[0], t->width, t->height, t->format, w.w, w.h, w.d, w.x, w.y, w.z, w.level);
-    t->writes.push_back(std::move(w));
-    t->has_writes.store(true, std::memory_order_release);
+    {
+        std::lock_guard lk(objects_lock());
+        uint64_t n = ++counts[c.x[0]];
+        if (n == 1 || n == 100 || n == 1000)
+            log("nvn: WriteTexels #%llu into %llx (%ux%u fmt %#x): %ux%ux%u at %u,%u,%u level %u", (unsigned long long)n,
+                (unsigned long long)c.x[0], t->width, t->height, t->format, w.w, w.h, w.d, w.x, w.y, w.z, w.level);
+        t->writes.push_back(std::move(w));
+        t->has_writes.store(true, std::memory_order_release);
+    }
+    note_texture_preupload(c.x[0], 0, true);
 }
 
 void TextureWriteTexels(CPU& c) { write_texels(c, 0, 0); }
@@ -727,6 +735,7 @@ void TexturePoolRegister(CPU& c) {
     }
     if (v.swizzle)
         if (auto* t = get<Texture>(c.x[2])) t->pool_swizzle = v.swizzle;
+    uint64_t reg_snap = 0;
     if (auto* d = get<DescriptorPool>(c.x[0])) {
         std::lock_guard lk(objects_lock());
         uint32_t id = uint32_t(c.x[1]);
@@ -738,7 +747,10 @@ void TexturePoolRegister(CPU& c) {
         uint64_t old = before.texture;
         d->textures[id] = c.x[2];
         if (auto s = d->snapshots.find(uint32_t(c.x[1])); s != d->snapshots.end()) drop_snapshot(s->second);
-        if (uint64_t snap = make_snapshot(c.x[2])) d->snapshots[uint32_t(c.x[1])] = snap;
+        if (uint64_t snap = make_snapshot(c.x[2])) {
+            d->snapshots[uint32_t(c.x[1])] = snap;
+            reg_snap = snap;
+        }
         auto& slots = g_registered[c.x[2]];  // re-registered every frame: keep each slot once
         std::pair<uint64_t, uint32_t> slot{c.x[0], uint32_t(c.x[1])};
         if (std::find(slots.begin(), slots.end(), slot) == slots.end()) slots.push_back(slot);
@@ -749,6 +761,7 @@ void TexturePoolRegister(CPU& c) {
         else
             d->views.erase(uint32_t(c.x[1]));
     }
+    if (c.x[2] || reg_snap) note_texture_preupload(c.x[2], reg_snap, false);
 }
 
 void DescriptorPoolGetMemoryPool(CPU& c) {
@@ -772,7 +785,35 @@ void DeviceGetTextureHandle(CPU& c) { c.x[0] = (c.x[1] & 0xFFFFF) | ((c.x[2] & 0
 void DeviceGetTexelFetchHandle(CPU& c) { c.x[0] = c.x[1] & 0xFFFFF; }
 void DeviceGetImageHandle(CPU& c) { c.x[0] = c.x[1] & 0xFFFFF; }
 
+std::mutex g_preupload_lock;
+std::vector<PendingPreupload> g_preuploads;
+std::atomic<bool> g_has_preuploads{false};
+
+bool preupload_hoist_enabled() {
+    static const bool on = [] {
+        if (const char* e = std::getenv("NX_PREUPLOAD_HOIST")) return e[0] != '0';
+        return true;
+    }();
+    return on;
+}
+
 }  // namespace
+
+void note_texture_preupload(uint64_t tex, uint64_t snap, bool explicit_dirty) {
+    if (!preupload_hoist_enabled() || (!tex && !snap)) return;
+    std::lock_guard lk(g_preupload_lock);
+    if (g_preuploads.size() < 4096) g_preuploads.push_back({tex, snap, explicit_dirty});
+    g_has_preuploads.store(true, std::memory_order_release);
+}
+
+bool take_pending_preuploads(std::vector<PendingPreupload>& out) {
+    if (!g_has_preuploads.load(std::memory_order_acquire)) return false;
+    std::lock_guard lk(g_preupload_lock);
+    out.swap(g_preuploads);
+    g_preuploads.clear();
+    g_has_preuploads.store(false, std::memory_order_release);
+    return !out.empty();
+}
 
 NX_HLE("nvnMemoryPoolInitialize", MemoryPoolInitialize);
 NX_HLE("nvnMemoryPoolFinalize", MemoryPoolFinalize);

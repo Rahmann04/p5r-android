@@ -1471,6 +1471,7 @@ std::vector<uint32_t> patched_spirv(const ShaderInfo* s, const uint8_t* kinds, u
          sh_h == "b82193e4d7196f5f" || sh_h == "5d1a13754d451b3c" ||  // quarter-res downsample, tonemap
          sh_h == "969a412cc29ff34d" ||                                // Shibuya tonemap/combine
          sh_h == "d586c22f9c5bc8cd" || sh_h == "6103f5f6cb2c2247" ||  // 1280x720 HUD shaders
+         sh_h == "a9abaff78b92b1b4" ||                                // 1-tap rescale/copy (1080p/720p/360p)
          sh_h == "dca5370899684042" || sh_h == "379da9a75a76687b" ||  // P02 Bitcast=0/Int=0 3D diffuse
          sh_h == "928fffee0737924f" || sh_h == "25662835aff9dab3" ||  // P02/P04 Bitcast=0/Int=0 diffuse/transp
          sh_h == "9016d81d14270515" || sh_h == "549255bdc3d78362" ||  // P04/P02 Bitcast=0/Int=0

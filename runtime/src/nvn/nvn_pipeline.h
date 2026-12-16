@@ -58,6 +58,8 @@ struct ProgramLayout {
     // Set 1 bindings (< 64) that are STORAGE_BUFFER_DYNAMIC: their ring offset goes with vkCmdBindDescriptorSets, so
     // compute skinning ring churn does not invalidate Set 1 descriptor sets across frames. NX_DYNAMIC_SSBO=0: none.
     uint64_t dynamic_ssbo = 0;
+    // Set 0 created with VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR (NX_PUSH_DESCRIPTORS=1).
+    bool push_set0 = false;
 };
 const ProgramLayout& program_layout(const std::vector<const ShaderInfo*>& stages);
 

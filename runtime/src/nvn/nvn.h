@@ -87,6 +87,13 @@ struct PoolDirtySlot {
 };
 void take_obj_dirty(std::vector<uint64_t>& out, uint64_t& new_seq);
 void take_pool_dirty(std::vector<PoolDirtySlot>& out, uint64_t& new_seq);
+struct PendingPreupload {
+    uint64_t tex = 0;
+    uint64_t snap = 0;
+    bool explicit_dirty = false;
+};
+void note_texture_preupload(uint64_t tex, uint64_t snap, bool explicit_dirty);
+bool take_pending_preuploads(std::vector<PendingPreupload>& out);
 uint64_t replay_floor();                             // the last replay's mark: objects retired up to it can go
 // A submit's replay (gpu_submit, under the GPU lock): takes the mark, then drains the deferred objects no replay
 // needs any more. `lists_epoch`: the newest epoch at which the submit's command lists ended recording (0: unknown).

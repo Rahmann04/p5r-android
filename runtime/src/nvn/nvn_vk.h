@@ -30,6 +30,7 @@ struct GpuImage {
     bool uploaded = false;  // filled from the texture's pool memory
     bool retired = false;   // owner texture finalized or re-initialized
     bool in_free_pool = false;
+    bool speculative_hoist = false;  // pre-uploaded before first draw; re-verified once in sampled_ready()
     // Given texels by nvnTextureWriteTexels: those never reach guest memory here, so it is not uploaded from there
     // again (a pool flush over it wiped the light probes' direction map, docs/nvn/DEBUG.md #49).
     bool texels = false;
@@ -94,6 +95,9 @@ bool vk_indirect_count();  // VK_KHR_draw_indirect_count enabled (nvn_occlusion.
 bool vk_list_restart();  // VK_EXT_primitive_topology_list_restart enabled (nvn_draw.cpp)
 bool vk_dynamic_rendering();  // core 1.3 dynamic rendering; without it, render pass objects (nvn_renderpass.cpp)
 bool vk_load_store_op_none();  // VK_KHR/EXT_load_store_op_none enabled for read-only depth/stencil passes
+bool vk_push_descriptor_enabled();  // VK_KHR_push_descriptor enabled via NX_PUSH_DESCRIPTORS=1
+uint32_t vk_max_push_descriptors();
+PFN_vkCmdPushDescriptorSetKHR vk_cmd_push_descriptor_set();
 // The core features the device was created with (all the GPU has): depthClamp, depthBiasClamp, depthBounds, ...
 const VkPhysicalDeviceFeatures& vk_features();
 struct DynamicStateCaps {

@@ -902,6 +902,10 @@ struct Descriptors {
     uint32_t dynamic_offset[64] = {};  // their ring offsets, by binding
     uint64_t dynamic_ssbo = 0;         // set 1 bindings given a dynamic offset (ProgramLayout::dynamic_ssbo)
     uint32_t dynamic_ssbo_offset[64] = {};
+    bool push_set0 = false;
+    uint32_t push0_count = 0;
+    VkDescriptorBufferInfo push0_bufs[32] = {};
+    VkWriteDescriptorSet push0_writes[32] = {};
 };
 Descriptors g_sets;
 
@@ -1381,12 +1385,15 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
     d.set_counts[0] = d.set_counts[1] = d.set_counts[2] = d.set_counts[3] = 0;
     d.dynamic = 0;
     d.dynamic_ssbo = 0;
+    d.push_set0 = layout.push_set0;
+    d.push0_count = 0;
     const bool every_set = draw_slow(kSlowEmptySets), shared = !draw_slow(kSlowUploads), cached = set_cache_on();
     d.direct_keys = cached && !every_set;
     auto alloc_set_k = [&](uint32_t k) {
         return k == 1 ? ssbo_descriptor_set(layout.sets[k]) : descriptor_set(layout.sets[k]);
     };
-    for (int k = 0; k < 4; k++) d.sets[k] = every_set ? alloc_set_k(uint32_t(k)) : VK_NULL_HANDLE;
+    for (int k = 0; k < 4; k++)
+        d.sets[k] = (every_set && !(k == 0 && d.push_set0)) ? alloc_set_k(uint32_t(k)) : VK_NULL_HANDLE;
     auto set_of = [&](uint32_t k) {  // with the set cache, made (or found) in bind_sets
         d.set_index.push_back(uint8_t(k));
         if (cached) return VkDescriptorSet(VK_NULL_HANDLE);
@@ -1398,7 +1405,7 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
     auto& images = d.images;
     if (!d.direct_keys) buffers.reserve(1024), images.reserve(1024), writes.reserve(2048);  // pointers into them are kept
     ShaderTexBindingsSlot* const cs_slot = d.direct_keys ? s_active_sh_slot : nullptr;
-    bool set0_slot_match = cs_slot && cs_slot->last_set0 != VK_NULL_HANDLE &&
+    bool set0_slot_match = !d.push_set0 && cs_slot && cs_slot->last_set0 != VK_NULL_HANDLE &&
                            cs_slot->last_set0_gen == g_set_generation &&
                            cs_slot->last_set0_layout == layout.sets[0] &&
                            cs_slot->last_set0_count > 0 &&
@@ -1666,6 +1673,27 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
                 default: info = buffer_of(cb, nullptr, 0x1000, 16, false, false); break;
             }
             VkDescriptorType type = VkDescriptorType(b.type);
+            if (d.push_set0 && b.set == 0) {
+                uint32_t idx = d.push0_count;
+                for (uint32_t pi = 0; pi < d.push0_count; pi++) {
+                    if (d.push0_writes[pi].dstBinding == b.binding) {
+                        idx = pi;
+                        break;
+                    }
+                }
+                if (idx < 32u) {
+                    if (idx == d.push0_count) d.push0_count++;
+                    d.push0_bufs[idx] = info;
+                    VkWriteDescriptorSet& pw = d.push0_writes[idx];
+                    pw = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                    pw.dstSet = VK_NULL_HANDLE;
+                    pw.dstBinding = b.binding;
+                    pw.descriptorCount = 1;
+                    pw.descriptorType = type;
+                    pw.pBufferInfo = &d.push0_bufs[idx];
+                }
+                continue;
+            }
             if (b.set == 0 && b.binding < 64 && layout.dynamic >> b.binding & 1) {  // the offset goes with the bind
                 d.dynamic |= 1ull << b.binding, d.dynamic_offset[b.binding] = uint32_t(info.offset);
                 info.offset = 0, type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -1859,6 +1887,9 @@ struct BoundSets {
     uint64_t dynamic_ssbo_mask = 0;
     uint32_t dynamic_ssbo_offsets[64] = {};
     uint32_t dynamic_ssbo_count = 0;
+    uint32_t push0_count = 0;
+    uint32_t push0_bindings[32] = {};
+    VkDescriptorBufferInfo push0_bufs[32] = {};
 };
 BoundSets g_bound_sets[2] = {};  // 0: graphics, 1: compute
 uint64_t g_sets_bind_calls = 0, g_sets_bound = 0, g_sets_bind_skipped = 0;
@@ -1892,7 +1923,13 @@ void bind_sets(VkCommandBuffer cb, VkPipelineBindPoint point, const ProgramLayou
         offsets[noff0 + noff1++] = d.dynamic_ssbo >> b & 1 ? d.dynamic_ssbo_offset[b] : 0;
     }
     if (draw_slow(kSlowEmptySets) || draw_slow(kSlowState)) {
-        p_vkCmdBindDescriptorSets(cb, point, layout.layout, 0, 4, d.sets, noff0 + noff1, offsets);
+        if (d.push_set0) {
+            if (d.push0_count > 0)
+                vk_cmd_push_descriptor_set()(cb, point, layout.layout, 0, d.push0_count, d.push0_writes);
+            p_vkCmdBindDescriptorSets(cb, point, layout.layout, 1, 3, d.sets + 1, noff1, offsets + noff0);
+        } else {
+            p_vkCmdBindDescriptorSets(cb, point, layout.layout, 0, 4, d.sets, noff0 + noff1, offsets);
+        }
         return;
     }
 
@@ -1907,6 +1944,30 @@ void bind_sets(VkCommandBuffer cb, VkPipelineBindPoint point, const ProgramLayou
         for (int k = 0; k < 4; k++) b.sets[k] = VK_NULL_HANDLE;
         b.dynamic_count = 0;
         b.dynamic_ssbo_count = 0;
+        b.push0_count = 0;
+    }
+
+    if (d.push_set0 && d.push0_count > 0) {
+        bool push_same = (b.push0_count == d.push0_count);
+        for (uint32_t i = 0; push_same && i < d.push0_count; i++) {
+            if (b.push0_bindings[i] != d.push0_writes[i].dstBinding ||
+                b.push0_bufs[i].buffer != d.push0_bufs[i].buffer ||
+                b.push0_bufs[i].offset != d.push0_bufs[i].offset ||
+                b.push0_bufs[i].range != d.push0_bufs[i].range)
+                push_same = false;
+        }
+        if (!push_same) {
+            vk_cmd_push_descriptor_set()(cb, point, layout.layout, 0, d.push0_count, d.push0_writes);
+            if (gpu_profile_on()) gpu_profile_count(2);
+            b.push0_count = d.push0_count;
+            for (uint32_t i = 0; i < d.push0_count; i++) {
+                b.push0_bindings[i] = d.push0_writes[i].dstBinding;
+                b.push0_bufs[i] = d.push0_bufs[i];
+            }
+            g_sets_bound++;
+        } else {
+            g_sets_bind_skipped++;
+        }
     }
 
     bool need[4] = {};
@@ -2337,6 +2398,7 @@ uint32_t gather_textures(const std::vector<const ShaderInfo*>& shaders) {
                 if (t_obj->stride && !g_img->rendered && t_obj->hashed_submit != cur_frame_id) return false;
                 return !(t_obj->dirty.load(std::memory_order_relaxed) && !g_img->rendered) &&
                        !t_obj->has_writes.load(std::memory_order_relaxed) &&
+                       !g_img->speculative_hoist &&
                        (g_img->rendered ? g_img->layout == VK_IMAGE_LAYOUT_GENERAL
                                         : (g_img->uploaded && g_img->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
             };

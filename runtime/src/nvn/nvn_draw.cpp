@@ -305,8 +305,214 @@ void pass_census(const Targets& t, const VkRenderingAttachmentInfo* colors, cons
     e.passes++, e.load += load, e.store += store;
 }
 
+void drain_pending_preuploads(VkCommandBuffer cb, const Targets& tgt) {
+    struct DeferredZeroPreupload {
+        PendingPreupload p;
+        uint64_t expire_frame = 0;
+    };
+    struct SpeculativeWatch {
+        uint64_t key = 0;
+        uint64_t hoist_frame = 0;
+    };
+    static thread_local std::vector<PendingPreupload> batch;
+    static thread_local std::vector<DeferredZeroPreupload> s_zero_retry;
+    static thread_local std::vector<SpeculativeWatch> s_speculative_watch;
+    static thread_local uint64_t s_last_retry_frame = UINT64_MAX;
+    static thread_local uint64_t s_last_gbuf_retry_frame = UINT64_MAX;
+    static thread_local uint64_t s_last_spec_check_frame = UINT64_MAX;
+    const uint64_t cur_f = g_frame.load(std::memory_order_relaxed);
+    const bool is_multi_rt = tgt.color_count >= 2u;
+    const bool check_retry =
+        !s_zero_retry.empty() &&
+        (cur_f != s_last_retry_frame || (is_multi_rt && cur_f != s_last_gbuf_retry_frame));
+    const bool check_spec = !s_speculative_watch.empty() && is_multi_rt && cur_f != s_last_spec_check_frame;
+    batch.clear();
+    const bool have_new = take_pending_preuploads(batch);
+    if (!have_new && !check_retry && !check_spec) return;
+
+    struct PreEntry {
+        PendingPreupload p;
+        uint64_t expire_frame = 0;
+    };
+    std::vector<PreEntry> ordered;
+    std::unordered_map<uint64_t, size_t> uniq_idx;
+    const size_t est = batch.size() + (check_retry ? s_zero_retry.size() : 0);
+    ordered.reserve(est);
+    uniq_idx.reserve(est);
+    auto push_entry = [&](uint64_t k, const PendingPreupload& p, uint64_t exp) {
+        auto it = uniq_idx.find(k);
+        if (it == uniq_idx.end()) {
+            uniq_idx.emplace(k, ordered.size());
+            ordered.push_back(PreEntry{p, exp});
+        } else {
+            PreEntry& dst = ordered[it->second];
+            if (p.explicit_dirty) dst.p.explicit_dirty = true;
+            if (!dst.p.snap && p.snap) dst.p.snap = p.snap;
+        }
+    };
+    if (check_retry) {
+        s_last_retry_frame = cur_f;
+        if (is_multi_rt) s_last_gbuf_retry_frame = cur_f;
+        for (const auto& d : s_zero_retry) {
+            if (cur_f > d.expire_frame) continue;
+            const uint64_t k = d.p.tex ? d.p.tex : d.p.snap;
+            push_entry(k, d.p, d.expire_frame);
+        }
+        s_zero_retry.clear();
+    }
+    for (const PendingPreupload& p : batch) {
+        const uint64_t k = p.tex ? p.tex : p.snap;
+        push_entry(k, p, 0);
+    }
+
+    auto is_current_target = [&](uint64_t key) -> bool {
+        if (!key) return false;
+        if (tgt.depth == key) return true;
+        for (uint32_t i = 0; i < tgt.color_count; i++)
+            if (tgt.colors[i] == key) return true;
+        return false;
+    };
+
+    auto memory_looks_nonzero = [](const Texture& tex) -> bool {
+        const auto* p = reinterpret_cast<const uint8_t*>(tex.memory);
+        const uint64_t sz = tex.storage_size;
+        if (!p || !sz) return false;
+        const uint64_t n0 = std::min<uint64_t>(sz, 64ull);
+        for (uint64_t i = 0; i < n0; i++)
+            if (p[i] != 0) return true;
+        if (sz > 128ull) {
+            const uint64_t mid = (sz / 2ull) & ~7ull;
+            for (uint64_t i = 0; i < 64ull && mid + i < sz; i++)
+                if (p[mid + i] != 0) return true;
+            const uint64_t tail = sz - 64ull;
+            for (uint64_t i = 0; i < 64ull; i++)
+                if (p[tail + i] != 0) return true;
+        }
+        return false;
+    };
+
+    constexpr size_t kMaxZeroRetry = 512;
+    constexpr size_t kMaxSpecWatch = 512;
+    static uint64_t s_hoisted_total = 0;
+    static uint64_t s_last_logged = 0;
+    uint32_t uploaded_this_pass = 0;
+    uint64_t bytes_this_pass = 0;
+    const bool steady_play = cur_f >= 600;
+    const uint32_t max_per_pass = steady_play ? 24u : 64u;
+    const uint64_t budget_ns = steady_play ? 3'000'000ull : 12'000'000ull;
+    const uint64_t max_bytes_per_pass = steady_play ? (12ull << 20) : UINT64_MAX;
+    const uint64_t t_start_ns = plat::monotonic_ns();
+    bool over_budget = false;
+
+    if (check_spec) {
+        s_last_spec_check_frame = cur_f;
+        size_t keep = 0;
+        for (size_t i = 0; i < s_speculative_watch.size(); i++) {
+            SpeculativeWatch sw = s_speculative_watch[i];
+            if (is_current_target(sw.key)) {
+                s_speculative_watch[keep++] = sw;
+                continue;
+            }
+            Texture* tex = get<Texture>(sw.key);
+            if (!tex || !tex->image || tex->image->rendered || !tex->image->speculative_hoist) continue;
+            if (!tex->stride && tex->memory && tex->storage_size && tex->image->uploaded &&
+                tex->image->upload_storage_size == tex->storage_size && tex->image->upload_sample_hash != 0) {
+                const uint64_t cur_h =
+                    tex_sample_hash(reinterpret_cast<const uint8_t*>(tex->memory), tex->storage_size);
+                if (cur_h != tex->image->upload_sample_hash) {
+                    if (over_budget || uploaded_this_pass >= max_per_pass) {
+                        s_speculative_watch[keep++] = sw;
+                        continue;
+                    }
+                    tex->mark_dirty(0, UINT64_MAX);
+                    if (GpuImage* img = ensure_contents(cb, sw.key)) {
+                        if (!img->rendered) {
+                            img->speculative_hoist = true;
+                            transition(cb, *img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                            uploaded_this_pass++;
+                            bytes_this_pass += tex->storage_size;
+                            s_hoisted_total++;
+                            sw.hoist_frame = cur_f;
+                            s_speculative_watch[keep++] = sw;
+                            if (plat::monotonic_ns() - t_start_ns >= budget_ns || bytes_this_pass >= max_bytes_per_pass)
+                                over_budget = true;
+                        }
+                    }
+                    continue;
+                }
+            }
+            if (cur_f >= sw.hoist_frame + 2ull) {
+                tex->image->speculative_hoist = false;
+                continue;
+            }
+            s_speculative_watch[keep++] = sw;
+        }
+        s_speculative_watch.resize(keep);
+    }
+
+    for (const PreEntry& entry : ordered) {
+        const PendingPreupload& p = entry.p;
+        if (over_budget || uploaded_this_pass >= max_per_pass) {
+            note_texture_preupload(p.tex, p.snap, p.explicit_dirty);
+            continue;
+        }
+        if (is_current_target(p.tex) || is_current_target(p.snap)) continue;
+        uint64_t key = p.tex;
+        Texture* tex = key ? get<Texture>(key) : nullptr;
+        if (!tex && p.snap) {
+            key = p.snap;
+            tex = get<Texture>(key);
+        }
+        if (!tex || vk_format(tex->format) == VK_FORMAT_UNDEFINED || (tex->flags & 0x8)) continue;
+        if (tex->image && tex->image->rendered) continue;
+        if (tex->image && !tex->dirty.load(std::memory_order_relaxed) &&
+            !tex->has_writes.load(std::memory_order_acquire) &&
+            tex->image->uploaded && tex->image->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            continue;
+        }
+        if (uploaded_this_pass > 0 && bytes_this_pass + tex->storage_size > max_bytes_per_pass) {
+            over_budget = true;
+            note_texture_preupload(p.tex, p.snap, p.explicit_dirty);
+            continue;
+        }
+        bool is_speculative = false;
+        if (!p.explicit_dirty && !tex->image && !tex->has_writes.load(std::memory_order_acquire)) {
+            if (!tex->memory || !memory_looks_nonzero(*tex)) {
+                const uint64_t exp = entry.expire_frame ? entry.expire_frame : (cur_f + 180ull);
+                if (tex->memory && cur_f < exp && s_zero_retry.size() < kMaxZeroRetry) {
+                    s_zero_retry.push_back({p, exp});
+                }
+                continue;
+            }
+            is_speculative = true;
+        }
+        if (GpuImage* img = ensure_contents(cb, key)) {
+            if (!img->rendered) {
+                if (is_speculative) {
+                    img->speculative_hoist = true;
+                    if (s_speculative_watch.size() < kMaxSpecWatch) {
+                        s_speculative_watch.push_back({key, cur_f});
+                    }
+                }
+                transition(cb, *img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                uploaded_this_pass++;
+                bytes_this_pass += tex->storage_size;
+                s_hoisted_total++;
+                if (plat::monotonic_ns() - t_start_ns >= budget_ns || bytes_this_pass >= max_bytes_per_pass)
+                    over_budget = true;
+            }
+        }
+    }
+    if (s_hoisted_total > s_last_logged && (s_last_logged == 0 || s_hoisted_total - s_last_logged >= 256)) {
+        log("nvn: pre-pass texture hoist uploaded %llu textures (zero_retry=%zu spec_watch=%zu)",
+            (unsigned long long)s_hoisted_total, s_zero_retry.size(), s_speculative_watch.size());
+        s_last_logged = s_hoisted_total;
+    }
+}
+
 void begin_rendering(VkCommandBuffer cb, const Targets& t, uint32_t dont_care_color_mask = 0,
                      const Targets* orig_t = nullptr) {
+    if (!g_rendering) drain_pending_preuploads(cb, t);
     const bool use_hint = g_pass_hint_valid && vk_load_store_op_none();
     const bool hint_reads_depth = g_pass_hint_reads_depth;
     const bool hint_writes_depth = g_pass_hint_writes_depth;
