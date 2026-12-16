@@ -34,8 +34,10 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <list>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -1473,15 +1475,83 @@ struct GameImage::Impl {
     std::map<std::string, Entry> entries;                  // every file and folder (folders: dir = true)
     std::map<std::string, std::vector<std::string>> kids;  // folder -> its children's names
 
-    // Bytes of the section's decrypted data at [pos, pos + n): no shared state, so any thread may read.
+    // A small per-image cache avoids decrypting the same RomFS blocks on repeated game reads.
+    // The key is (section index, 64 KiB block index); the section's AES counter is still derived
+    // from its absolute NCA offset, exactly as in the uncached read path.
+    using ReadCacheKey = std::pair<int, uint64_t>;
+    struct ReadCacheEntry {
+        std::shared_ptr<const std::vector<uint8_t>> bytes;
+        std::list<ReadCacheKey>::iterator lru;
+    };
+    static constexpr size_t kReadCacheBlock = 64u << 10;
+    static constexpr size_t kReadCacheLimit = 16u << 20;
+    mutable std::mutex read_cache_mutex;
+    mutable std::map<ReadCacheKey, ReadCacheEntry> read_cache;
+    mutable std::list<ReadCacheKey> read_cache_lru;
+    mutable size_t read_cache_bytes = 0;
+
+    // Bytes of the section's decrypted data at [pos, pos + n). Concurrent reads are safe.
     void read_section(uint64_t pos, void* dst, size_t n) const {
         const Section& s = base->sec[sec];
+        if (pos > s.size || n > s.size - pos) fail("RomFS read lies outside its section");
+        if (!n) return;
         if (s.crypt() == 1) {
             base->file->read(s.off + pos, dst, n);
             return;
         }
-        std::vector<uint8_t> buf;
-        ctr_read(base->file.get(), s.off + pos, s.off + pos, base->key, s.upper, dst, n, buf);
+
+        uint8_t* out = static_cast<uint8_t*>(dst);
+        while (n) {
+            const uint64_t block_off = pos & ~uint64_t(kReadCacheBlock - 1);
+            const size_t in_block = size_t(pos - block_off);
+            const size_t take = std::min(n, kReadCacheBlock - in_block);
+            const ReadCacheKey key{sec, block_off / kReadCacheBlock};
+            std::shared_ptr<const std::vector<uint8_t>> block;
+            {
+                std::lock_guard<std::mutex> lock(read_cache_mutex);
+                auto it = read_cache.find(key);
+                if (it != read_cache.end()) {
+                    read_cache_lru.splice(read_cache_lru.begin(), read_cache_lru, it->second.lru);
+                    block = it->second.bytes;
+                }
+            }
+
+            if (!block) {
+                const size_t block_size = size_t(std::min<uint64_t>(kReadCacheBlock, s.size - block_off));
+                auto decoded = std::make_shared<std::vector<uint8_t>>(block_size);
+                std::vector<uint8_t> scratch;
+                ctr_read(base->file.get(), s.off + block_off, s.off + block_off, base->key, s.upper,
+                         decoded->data(), decoded->size(), scratch);
+
+                std::lock_guard<std::mutex> lock(read_cache_mutex);
+                auto it = read_cache.find(key);
+                if (it != read_cache.end()) {
+                    // Another reader filled this block while we were decrypting it.
+                    read_cache_lru.splice(read_cache_lru.begin(), read_cache_lru, it->second.lru);
+                    block = it->second.bytes;
+                } else {
+                    read_cache_lru.push_front(key);
+                    block = decoded;
+                    read_cache.emplace(key, ReadCacheEntry{block, read_cache_lru.begin()});
+                    read_cache_bytes += block->size();
+                    while (read_cache_bytes > kReadCacheLimit && !read_cache_lru.empty()) {
+                        const ReadCacheKey victim = read_cache_lru.back();
+                        auto old = read_cache.find(victim);
+                        if (old != read_cache.end()) {
+                            read_cache_bytes -= old->second.bytes->size();
+                            read_cache.erase(old);
+                        }
+                        read_cache_lru.pop_back();
+                    }
+                }
+            }
+
+            if (in_block + take > block->size()) fail("RomFS cache block is truncated");
+            std::memcpy(out, block->data() + in_block, take);
+            out += take;
+            pos += take;
+            n -= take;
+        }
     }
 };
 
