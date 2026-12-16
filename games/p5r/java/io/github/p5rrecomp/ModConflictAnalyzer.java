@@ -8,7 +8,6 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -95,13 +94,14 @@ final class ModConflictAnalyzer {
     private static List<String> readPaths(File file) throws IOException {
         ArrayList<String> paths = new ArrayList<>();
         try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
-            Map<String, Object> header = readUtf(readBlock(raf, 0, "CPK "));
+            List<Map<String, Object>> headerRows = readUtf(readBlock(raf, 0, "CPK "));
+            if (headerRows.isEmpty()) throw new IOException("CPK header has no rows");
+            Map<String, Object> header = headerRows.get(0);
             long tocOffset = number(header.get("TocOffset"));
             long contentOffset = number(header.get("ContentOffset"));
             if (tocOffset <= 0) {
                 throw new IOException("CPK has no named TOC (ITOC-only archives are unsupported)");
             }
-            long base = contentOffset > 0 ? Math.min(tocOffset, contentOffset) : tocOffset;
             List<Map<String, Object>> rows = readUtf(readBlock(raf, tocOffset, "TOC "));
             for (Map<String, Object> row : rows) {
                 String dir = string(row.get("DirName"));
