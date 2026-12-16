@@ -22,6 +22,7 @@ constexpr bool kDiagnostics = true;
 bool reserve(uint64_t addr, uint64_t size);  // exactly at addr, no access
 bool commit(uint64_t addr, uint64_t size);   // read/write
 void decommit(uint64_t addr, uint64_t size);
+void release_pages(uint64_t addr, uint64_t size);  // drop physical/swap backing while keeping read/write access
 
 // ---- threads and time ----
 using ThreadFn = void (*)(void*);
@@ -75,6 +76,8 @@ uint64_t window_generation();  // changes when the OS replaced the window (Andro
 bool window_minimized();     // no surface to draw to (minimized / app in background)
 void window_size(uint32_t& w, uint32_t& h);  // client size in pixels
 void screen_size(uint32_t& w, uint32_t& h);  // the display's own size, landscape (Android; the window on PC)
+// Physical shortest-edge screen width in Android dp (e.g. ~392 on a 6.67" phone, 600..800 on tablets).
+float screen_smallest_width_dp();
 // The render scale to use when the player sets none: 1 on fast GPUs, less on slower ones (Android).
 float default_render_scale();
 
@@ -109,6 +112,7 @@ size_t touch_overlay(OverlayShape* out, size_t max);
 // a frame's work took `ns`.
 void perf_hint_thread();
 void perf_hint_frame(int64_t ns);
+float thermal_headroom();  // async-polled Android Thermal HAL headroom (-1.0f if unavailable)
 void gpu_turbo();  // NX_GPU_TURBO=1: the Adreno GPU at its highest clock (perf_hint.cpp; Android)
 // Frame threads and present intervals (frame_stats.cpp): the cores they run on, their CPU time, NX_AFFINITY.
 // role 0: the thread that replays and presents (frame_presented ticks it); 1: the game's main thread.
@@ -157,10 +161,23 @@ struct AudioDiagnostics {
     uint64_t truncations = 0, max_pending = 0;
     uint64_t latency_ok = 0, latency_early = 0;
 };
+// Lightweight 1 Hz host telemetry for the in-game performance overlay (Android; empty elsewhere).
+struct SystemMetrics {
+    float temp_c = -1.0f;       // battery temperature in Celsius (< 0 if unavailable)
+    float power_w = -1.0f;      // smoothed battery power draw in Watts (< 0 if unavailable)
+    int32_t battery_pct = -1;   // 0..100 (< 0 if unavailable)
+    uint32_t ram_mb = 0;        // process RSS in MiB (0 if unavailable)
+    bool charging = false;
+    bool valid = false;
+};
 #if defined(__ANDROID__)
 AudioDiagnostics audio_diagnostics();
+SystemMetrics read_system_metrics();
+void purge_heap();
 #else
 inline AudioDiagnostics audio_diagnostics() { return {}; }
+inline SystemMetrics read_system_metrics() { return {}; }
+inline void purge_heap() {}
 #endif
 
 // Vulkan: the loader's vkGetInstanceProcAddr and the surface extension of this platform.

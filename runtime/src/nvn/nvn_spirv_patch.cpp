@@ -677,13 +677,13 @@ bool optimize_spirv_mali(const std::vector<uint32_t>& in, std::vector<uint32_t>&
     return modified;
 }
 
-// Injects OpExecutionMode %main EarlyFragmentTests (ExecutionMode 20) for opaque fragment shaders
+// Injects OpExecutionMode %main EarlyFragmentTests (ExecutionMode 9) for opaque fragment shaders
 // on ARM Mali GPUs (e.g. Mali-G57 MC2). This enables Forward Pixel Kill (FPK) hardware to discard
 // occluded fragments prior to shader execution, eliminating fragment shading for hidden surfaces.
 bool inject_early_fragment_tests_mali(const std::vector<uint32_t>& in, std::vector<uint32_t>& out) {
-    constexpr uint32_t OpEntryPointOp = 15, OpExecutionModeOp = 16;
+    constexpr uint32_t OpEntryPointOp = 15, OpExecutionModeOp = 16, OpExecutionModeIdOp = 331;
     constexpr uint32_t ExecutionModelFragment = 4;
-    constexpr uint32_t ModeEarlyFragmentTests = 20;
+    constexpr uint32_t ModeEarlyFragmentTests = 9;
     constexpr uint32_t ModeDepthReplacing = 12;
 
     if (in.size() < 5) return false;
@@ -705,7 +705,7 @@ bool inject_early_fragment_tests_mali(const std::vector<uint32_t>& in, std::vect
                 entry_id = w[2];
             }
             after_mode = std::max(after_mode, i + len);
-        } else if (op == OpExecutionModeOp && len >= 3) {
+        } else if ((op == OpExecutionModeOp || op == OpExecutionModeIdOp) && len >= 3) {
             after_mode = std::max(after_mode, i + len);
             if (w[2] == ModeEarlyFragmentTests) has_early_tests = true;
             if (w[2] == ModeDepthReplacing) has_discard = true;
