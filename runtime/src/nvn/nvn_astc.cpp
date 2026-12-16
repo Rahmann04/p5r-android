@@ -4,14 +4,9 @@
 #include "nvn_astc.h"
 
 #include <algorithm>
-#include <atomic>
-#include <condition_variable>
 #include <cstring>
-#include <mutex>
 #include <thread>
 #include <vector>
-
-#include "platform.h"
 
 namespace nx::nvn {
 
@@ -403,124 +398,40 @@ bool astc_decode_block(const uint8_t* src, uint32_t bw, uint32_t bh, bool srgb, 
     return true;
 }
 
-namespace {
-
-struct AstcDecodeTask {
-    const uint8_t* blocks;
-    uint8_t* rgba;
-    uint32_t width, height, slices, bw, bh, bx, by;
-    bool srgb;
-    std::atomic<uint64_t> next_row{0};
-    std::atomic<uint64_t> bad{0};
-};
-
-uint64_t astc_decode_rows(AstcDecodeTask& task, uint64_t first, uint64_t last) {
-    uint64_t bad = 0;
-    uint8_t texels[12 * 12 * 4];
-    for (uint64_t row = first; row < last; row++) {
-        const uint32_t z = uint32_t(row / task.by), y = uint32_t(row % task.by);
-        for (uint32_t x = 0; x < task.bx; x++) {
-            const uint8_t* src = task.blocks + (row * task.bx + x) * 16;
-            bad += !astc_decode_block(src, task.bw, task.bh, task.srgb, texels);
-            const uint32_t w = std::min(task.bw, task.width - x * task.bw);
-            const uint32_t h = std::min(task.bh, task.height - y * task.bh);
-            for (uint32_t r = 0; r < h; r++)
-                std::memcpy(task.rgba + ((uint64_t(z) * task.height + y * task.bh + r) * task.width + x * task.bw) * 4,
-                            texels + r * task.bw * 4, w * 4);
-        }
-    }
-    return bad;
-}
-
-void drain_astc_task(AstcDecodeTask& task) {
-    for (;;) {
-        const uint64_t row = task.next_row.fetch_add(1, std::memory_order_relaxed);
-        if (row >= uint64_t(task.slices) * task.by) break;
-        task.bad.fetch_add(astc_decode_rows(task, row, row + 1), std::memory_order_relaxed);
-    }
-}
-
-class AstcPool {
-   public:
-    static constexpr int kWorkers = 2;
-    static AstcPool& instance() {
-        // Detached workers live for the process lifetime; intentionally keep the pool alive too.
-        static AstcPool* pool = new AstcPool();
-        return *pool;
-    }
-
-    uint64_t run(AstcDecodeTask& task) {
-        std::unique_lock<std::mutex> run_lock(run_mutex_, std::try_to_lock);
-        if (!run_lock.owns_lock())
-            return astc_decode_rows(task, 0, uint64_t(task.slices) * task.by);
-
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            current_ = &task;
-            pending_ = kWorkers;
-            generation_++;
-        }
-        ready_.notify_all();
-        drain_astc_task(task);
-
-        std::unique_lock<std::mutex> lock(mutex_);
-        done_.wait(lock, [&] { return pending_ == 0; });
-        current_ = nullptr;
-        return task.bad.load(std::memory_order_relaxed);
-    }
-
-   private:
-    AstcPool() {
-        for (int i = 0; i < kWorkers; i++) {
-            threads_.emplace_back([this] { worker_loop(); });
-            threads_.back().detach();
-        }
-    }
-
-    void worker_loop() {
-        plat::set_thread_name("astc-worker");
-#if defined(__ANDROID__)
-        plat::pin_current_thread_to_little_cores("astc-worker");
-        plat::set_thread_priority(4);
-#endif
-        uint64_t seen = 0;
-        for (;;) {
-            AstcDecodeTask* task = nullptr;
-            {
-                std::unique_lock<std::mutex> lock(mutex_);
-                ready_.wait(lock, [&] { return generation_ != seen; });
-                seen = generation_;
-                task = current_;
-            }
-            if (task) drain_astc_task(*task);
-            bool last = false;
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                if (pending_ > 0 && --pending_ == 0) last = true;
-            }
-            if (last) done_.notify_one();
-        }
-    }
-
-    std::mutex run_mutex_, mutex_;
-    std::condition_variable ready_, done_;
-    std::vector<std::thread> threads_;
-    AstcDecodeTask* current_ = nullptr;
-    uint64_t generation_ = 0;
-    int pending_ = 0;
-};
-
-}  // namespace
-
 uint64_t astc_decode_image(const uint8_t* blocks, uint32_t width, uint32_t height, uint32_t slices, uint32_t bw,
                            uint32_t bh, bool srgb, uint8_t* rgba) {
-    if (!blocks || !rgba || !width || !height || !slices || !bw || !bh) return 0;
     const uint32_t bx = (width + bw - 1) / bw, by = (height + bh - 1) / bh;
-    AstcDecodeTask task{blocks, rgba, width, height, slices, bw, bh, bx, by, srgb};
-    const uint64_t total = uint64_t(slices) * by * bx;
-    // Small images stay on the caller; large images reuse two persistent little-core workers instead of
-    // creating and joining a fresh set of threads for every texture upload.
-    if (total < 8192) return astc_decode_rows(task, 0, uint64_t(slices) * by);
-    return AstcPool::instance().run(task);
+    const uint64_t rows = uint64_t(slices) * by;  // block rows over all slices
+    auto decode_rows = [&](uint64_t first, uint64_t last) {
+        uint64_t bad = 0;
+        uint8_t texels[12 * 12 * 4];
+        for (uint64_t row = first; row < last; row++) {
+            const uint32_t z = uint32_t(row / by), y = uint32_t(row % by);
+            for (uint32_t x = 0; x < bx; x++) {
+                const uint8_t* src = blocks + (row * bx + x) * 16;
+                bad += !astc_decode_block(src, bw, bh, srgb, texels);
+                const uint32_t w = std::min(bw, width - x * bw), h = std::min(bh, height - y * bh);
+                for (uint32_t r = 0; r < h; r++)
+                    std::memcpy(rgba + ((uint64_t(z) * height + y * bh + r) * width + x * bw) * 4,
+                                texels + r * bw * 4, w * 4);
+            }
+        }
+        return bad;
+    };
+    // Big images over a few threads, by rows of blocks (each writes its own texel rows). The replay waits for them:
+    // a 2048x2048 6x5 texture took ~40 ms on one core (DEBUG-2 #75).
+    const uint64_t total = rows * bx;
+    unsigned n = total >= 8192 ? std::min(6u, std::max(1u, std::thread::hardware_concurrency() / 2)) : 1u;
+    if (n <= 1) return decode_rows(0, rows);
+    std::vector<std::thread> pool;
+    std::vector<uint64_t> bad(n, 0);
+    for (unsigned k = 1; k < n; k++)
+        pool.emplace_back([&, k] { bad[k] = decode_rows(rows * k / n, rows * (k + 1) / n); });
+    bad[0] = decode_rows(0, rows / n);
+    for (auto& t : pool) t.join();
+    uint64_t sum = 0;
+    for (uint64_t b : bad) sum += b;
+    return sum;
 }
+
 }  // namespace nx::nvn
