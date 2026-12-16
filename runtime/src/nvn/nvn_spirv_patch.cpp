@@ -1362,13 +1362,18 @@ std::vector<uint32_t> patched_spirv(const ShaderInfo* s, const uint8_t* kinds, u
     }();
     if (mali_opt && optimize_spirv_mali(code, next)) code.swap(next);
     static const bool early_tests_on = [] {
-        const char* e = std::getenv("NX_MALI_EARLY_TESTS");
-        return e && e[0] == '1';
+        if (const char* no = std::getenv("NX_NO_MALI_EARLY_TESTS"); no && no[0] == '1') return false;
+        if (const char* e = std::getenv("NX_MALI_EARLY_TESTS"); e && e[0] == '1') return true;
+#if defined(__ANDROID__)
+        return is_mali() && !is_mali_legacy_driver();
+#else
+        return false;
+#endif
     }();
     if (early_tests_on && s->stage == ShaderStage::Fragment && inject_early_fragment_tests_mali(code, next)) {
         code.swap(next);
         static int early_logs = 0;
-        if (early_logs++ < 5) log("nvn/vk: shader %s: injected EarlyFragmentTests for Mali FPK hardware culling", s->hash.c_str());
+        if (early_logs++ < 8) log("nvn/vk: shader %s: injected EarlyFragmentTests for Mali FPK hardware culling", s->hash.c_str());
     }
     static const bool mali_fp16_bloom = [] {
         const char* e = std::getenv("NX_MALI_FP16_BLOOM");
@@ -1471,7 +1476,17 @@ std::vector<uint32_t> patched_spirv(const ShaderInfo* s, const uint8_t* kinds, u
          sh_h == "9016d81d14270515" || sh_h == "549255bdc3d78362" ||  // P04/P02 Bitcast=0/Int=0
          sh_h == "3431e2c1b4dd3a4f" || sh_h == "c436b6fddb085a29" ||
          sh_h == "fed22c18f911b0b3" || sh_h == "1998ab4c1217029f" ||
-         (fold_shadow_dref && (sh_h == "88c31928f862731b" || sh_h == "03043323811aa8ab")));
+         sh_h == "27451aa43c66d6f0" || sh_h == "fa3e06c23bdeec48" ||  // Shujin/Palace high-vert Bitcast=0/Int=0
+         sh_h == "2732582df660eeed" || sh_h == "821195991d61e5f9" ||
+         sh_h == "142eb2880f0a6d03" || sh_h == "4311f88b76dc8265" ||
+         sh_h == "701ec115e60faabf" || sh_h == "7162039867010b63" ||
+         sh_h == "00c9a5a4195e160d" || sh_h == "a210a002b55595ae" ||
+         (fold_shadow_dref &&
+          (sh_h == "88c31928f862731b" || sh_h == "03043323811aa8ab" ||
+           sh_h == "772d093e45c05d4a" || sh_h == "6d9904c51fb4338c" ||
+           sh_h == "1088547e2f817cbe" || sh_h == "f5dc639391ec2de9" ||
+           sh_h == "f2deebf10a258323" || sh_h == "e506164fb0647dbc" ||
+           sh_h == "ef5a0da2dd618b18" || sh_h == "b4c650cf178bac40")));
     bool is_bloom_postfx = (s->refl.inputs.size() <= 2);
     if ((mali_fp16_all || (mali_fp16_bloom && is_bloom_postfx) || is_p5r_safe_fp16) &&
         s->stage == ShaderStage::Fragment &&

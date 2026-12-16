@@ -233,13 +233,6 @@ void replay_list(VkCommandBuffer cb, Targets& st, const CmdList& list, int depth
             case Cmd::ClearTexture:
                 hint_cache_ver = 0;
                 if ((c.mask & 15) != 15) break;
-                if (clears_keep_pending()) {
-                    pass_end_only(cb, 5);
-                    clears_flush_reason(5);
-                    clears_flush_image(cb, c.a[0]);
-                } else {
-                    draw_end_rendering(cb, 5);
-                }
                 replay_clear_texture(cb, c, list);
                 break;
             default: {

@@ -390,12 +390,17 @@ void begin_rendering(VkCommandBuffer cb, const Targets& t, uint32_t dont_care_co
                 depth.loadOp = kLoadOpNone;
             }
         }
-        if (!hint_uses_stencil && stencil.loadOp != VK_ATTACHMENT_LOAD_OP_CLEAR) {
-            stencil.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
-            g_stencil_store_none++;
-            if (stencil.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD) {
-                stencil.loadOp = kLoadOpNone;
-                g_stencil_load_none++;
+        if (!hint_uses_stencil) {
+            if (stencil.loadOp != VK_ATTACHMENT_LOAD_OP_CLEAR) {
+                stencil.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+                g_stencil_store_none++;
+                if (stencil.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD) {
+                    stencil.loadOp = kLoadOpNone;
+                    g_stencil_load_none++;
+                }
+            } else if (dimg->width >= 1280) {
+                stencil.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                g_stencil_store_none++;
             }
         }
     }
@@ -2579,6 +2584,12 @@ void pass_end_for_transfer(VkCommandBuffer cb) {
     draw_end_rendering(cb, 5);
 }
 bool pass_open_on(const Targets& t) { return g_rendering && targets_same(g_pass, t); }
+bool pass_attaches(const GpuImage* img) {
+    if (!g_rendering || !img) return false;
+    for (uint32_t k = 0; k < g_pass.color_count && k < 8; k++)
+        if (g_pass_images[k] == img) return true;
+    return g_pass.depth != 0 && g_pass_images[8] == img;
+}
 bool pass_open_for_hint(const Targets& t) {
     return g_rendering && (targets_same(g_pass, t) || targets_same(g_pass_orig, t));
 }

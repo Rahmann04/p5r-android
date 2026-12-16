@@ -374,6 +374,7 @@ void draw_command(VkCommandBuffer cb, const Cmd& c, const CmdList& list, const T
 void draw_end_rendering(VkCommandBuffer cb, int reason = 0);  // before transfers (clears, copies, present) and at the end
 // ClearColor / ClearDepthStencil inside the render pass of the current targets (nvn_draw.cpp).
 void draw_clear(VkCommandBuffer cb, const Targets& targets, const Cmd& c);  // nvn_clears.cpp
+bool draw_clear_texture_deferred(VkCommandBuffer cb, const Targets& dt, const VkClearColorValue& color);
 // nvn_clears.cpp: clears pending as the next pass's loadOps; nvn_draw.cpp: the open pass, for it.
 bool clears_pending_image(const GpuImage* img);
 bool clears_pending_other(const Targets& t);
@@ -406,6 +407,7 @@ void render_pass_log();
 void pass_end_only(VkCommandBuffer cb, int reason);  // draw_end_rendering without the pending clears
 void pass_end_for_transfer(VkCommandBuffer cb);  // ends a pass open in `cb` before a layout change is recorded
 bool pass_open_on(const Targets& t);
+bool pass_attaches(const GpuImage* img);
 bool pass_open_for_hint(const Targets& t);
 void pass_set_ds_store_hint(bool reads_depth, bool writes_depth, bool uses_stencil, bool writes_stencil = true);
 void pass_clear_ds_store_hint();
