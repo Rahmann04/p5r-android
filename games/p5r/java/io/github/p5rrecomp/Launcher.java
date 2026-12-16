@@ -1752,15 +1752,52 @@ public class Launcher extends Activity {
         List<String> names = readModOrder();
         if (selectedModName != null && !names.contains(selectedModName)) selectedModName = null;
         modsListContainer.removeAllViews();
-        if (modsActionsRow != null) {
-            modsListContainer.addView(modsActionsRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
+        if (modsActionsRow != null) modsListContainer.addView(modsActionsRow,
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
         if (modsDeleteButton != null) {
-            boolean enabled = selectedModName != null;
-            modsDeleteButton.setEnabled(enabled);
-            modsDeleteButton.setAlpha(enabled ? 1f : 0.35f);
+            boolean selected = selectedModName != null;
+            modsDeleteButton.setEnabled(selected);
+            modsDeleteButton.setAlpha(selected ? 1f : 0.35f);
         }
+
+        // Analyze active PATCH1 archives from lowest to highest priority.
+        // This mirrors the virtual CPK bind order without changing the game loader.
+        ArrayList<String> lowToHighNames = new ArrayList<>();
+        ArrayList<String> lowToHighPaths = new ArrayList<>();
+        for (int i = names.size() - 1; i >= 0; --i) {
+            String name = names.get(i);
+            if (!isModEnabled(name)) continue;
+            File patch = new File(modDirectory(name), "romfs/CPK/PATCH1.CPK");
+            if (patch.isFile()) {
+                lowToHighNames.add(name);
+                lowToHighPaths.add(patch.getAbsolutePath());
+            }
+        }
+
+        String[] conflictRows = ModConflictAnalyzer.analyze(
+                lowToHighPaths.toArray(new String[0]));
+        java.util.HashSet<String> conflictingMods = new java.util.HashSet<>();
+        if (conflictRows != null) {
+            for (String row : conflictRows) {
+                String[] fields = row.split("\\t", -1);
+                if (fields.length < 4) continue;
+                try {
+                    int winner = Integer.parseInt(fields[1]);
+                    if (winner >= 0 && winner < lowToHighNames.size())
+                        conflictingMods.add(lowToHighNames.get(winner));
+                    for (String value : fields[2].split(",")) {
+                        if (value.isEmpty()) continue;
+                        int loser = Integer.parseInt(value);
+                        if (loser >= 0 && loser < lowToHighNames.size())
+                            conflictingMods.add(lowToHighNames.get(loser));
+                    }
+                } catch (NumberFormatException ignored) {
+                    android.util.Log.w("P5RLauncher", "Skipping malformed mod conflict row");
+                }
+            }
+        }
+
         if (names.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText(t("Belum ada mod. Impor file PATCH1.CPK untuk memulai.",
@@ -1770,41 +1807,46 @@ public class Launcher extends Activity {
             empty.setTextSize(13);
             empty.setPadding(dp(8), dp(18), dp(8), dp(18));
             modsListContainer.addView(empty);
+            addConflictSummary(conflictRows, lowToHighNames);
             return;
         }
+
         for (int i = 0; i < names.size(); i++) {
             final String name = names.get(i);
             final int index = i;
             final boolean selected = name.equals(selectedModName);
+            final boolean hasConflict = conflictingMods.contains(name);
             P5Views.AngledRowLayout row = new P5Views.AngledRowLayout(this);
             row.setHighlight(selected);
             LinearLayout textCol = new LinearLayout(this);
             textCol.setOrientation(LinearLayout.VERTICAL);
             textCol.setPadding(dp(4), 0, dp(8), 0);
             TextView title = new TextView(this);
-            title.setText(name);
+            title.setText(hasConflict ? "⚠ " + name : name);
             title.setTypeface(P5Theme.condensedBold());
             title.setTextSize(15.5f);
-            title.setTextColor(P5Theme.PAPER_WHITE);
+            title.setTextColor(hasConflict ? P5Theme.ACID_YELLOW : P5Theme.PAPER_WHITE);
             textCol.addView(title);
             TextView priority = new TextView(this);
-            priority.setText(i == 0 ? t("PRIORIDAD MÁS ALTA", "HIGHEST PRIORITY")
-                    : t("PRIORIDAD " + (i + 1), "PRIORITY " + (i + 1)));
+            String priorityText = i == 0 ? t("PRIORIDAD MÁS ALTA", "HIGHEST PRIORITY")
+                    : t("PRIORIDAD " + (i + 1), "PRIORITY " + (i + 1));
+            if (hasConflict) priorityText += "  •  " + t("CONFLICTO DE ARCHIVOS", "FILE CONFLICT");
+            priority.setText(priorityText);
             priority.setTypeface(P5Theme.bodyRegular());
             priority.setTextSize(10.5f);
-            priority.setTextColor(P5Theme.MUTED_TEXT);
+            priority.setTextColor(hasConflict ? P5Theme.ACID_YELLOW : P5Theme.MUTED_TEXT);
             textCol.addView(priority);
             row.addView(textCol, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            final P5Views.SegmentedControl enabledToggle = new P5Views.SegmentedControl(
+            P5Views.SegmentedControl enabledToggle = new P5Views.SegmentedControl(
                     this, new String[] {t("NO", "OFF"), t("SÍ", "ON")}, isModEnabled(name) ? 1 : 0, true,
                     new P5Views.SegmentedControl.OnPickListener() {
                         @Override public void onPick(int value) {
                             if (!setModEnabled(name, value == 1)) {
                                 tell(t("Error", "Error"), t("No se pudo guardar el estado del mod.",
                                         "Could not save mod enabled state."));
-                                refreshModsList();
                             }
+                            refreshModsList();
                         }
                     });
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(76), dp(34));
@@ -1844,6 +1886,55 @@ public class Launcher extends Activity {
             rowLp.bottomMargin = dp(6);
             modsListContainer.addView(row, rowLp);
         }
+        addConflictSummary(conflictRows, lowToHighNames);
+    }
+
+    private void addConflictSummary(String[] conflictRows, List<String> lowToHighNames) {
+        TextView summary = new TextView(this);
+        summary.setTypeface(P5Theme.bodyRegular());
+        summary.setTextSize(12f);
+        summary.setPadding(dp(10), dp(10), dp(10), dp(10));
+        summary.setBackgroundColor(0x33200000);
+        if (conflictRows == null) {
+            summary.setText(t("No se pudieron analizar los conflictos de archivos.",
+                    "Could not analyze mod file conflicts."));
+            summary.setTextColor(P5Theme.MUTED_TEXT);
+        } else if (conflictRows.length == 0) {
+            summary.setText(t("No hay conflictos entre los mods activos.",
+                    "No file conflicts between enabled mods."));
+            summary.setTextColor(P5Theme.MUTED_TEXT);
+        } else {
+            StringBuilder text = new StringBuilder(t("CONFLICTOS DE ARCHIVOS", "FILE CONFLICTS"));
+            for (String row : conflictRows) {
+                String[] fields = row.split("\\t", -1);
+                if (fields.length < 4) continue;
+                try {
+                    int count = Integer.parseInt(fields[0]);
+                    int winner = Integer.parseInt(fields[1]);
+                    if (winner < 0 || winner >= lowToHighNames.size()) continue;
+                    ArrayList<String> losers = new ArrayList<>();
+                    for (String value : fields[2].split(",")) {
+                        if (value.isEmpty()) continue;
+                        int loser = Integer.parseInt(value);
+                        if (loser >= 0 && loser < lowToHighNames.size())
+                            losers.add(lowToHighNames.get(loser));
+                    }
+                    if (losers.isEmpty()) continue;
+                    text.append("\n\n").append(count).append(" files in ").append(fields[3])
+                            .append(" will replace ").append(android.text.TextUtils.join(" + ", losers))
+                            .append(" (winner: ").append(lowToHighNames.get(winner)).append(")");
+                } catch (Exception e) {
+                    android.util.Log.w("P5RLauncher", "Skipping malformed conflict summary", e);
+                }
+            }
+            summary.setText(text.toString());
+            summary.setTextColor(P5Theme.PAPER_WHITE);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(12);
+        modsListContainer.addView(summary, lp);
     }
 
     private void selectMod(String name) {
