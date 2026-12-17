@@ -588,5 +588,69 @@ final class Lang {
         putId("Button Opacity", "Opasitas Tombol");
         putId("Transparency of on-screen touch controls", "Mengatur tingkat transparansi kontrol sentuh di layar.");
 
+
+        // Indonesian translations for c28 launcher additions and remaining English fallbacks.
+        putId("OVERLAY", "LAPISAN");
+        putId("Quick Save Backup & Restore", "Cadangkan dan Pulihkan Data Simpanan");
+        putId("Local snapshots of user/save", "Cadangan lokal dari user/save");
+        putId("BACKUP", "CADANGKAN");
+        putId("RESTORE", "PULIHKAN");
+        putId("Shader & Pipeline Cache", "Cache Shader dan Pipeline");
+        putId("No cache files", "Tidak ada file cache");
+        putId("CLEAR", "HAPUS");
+        putId("Shader Bundle (shaders.pak)", "Paket Shader (shaders.pak)");
+        putId("Not checked", "Belum diperiksa");
+        putId("PACK", "KEMAS");
+        putId("PRIORITY ", "PRIORITAS ");
+        putId("FILE CONFLICT", "KONFLIK FILE");
+        putId("Could not analyze mod file conflicts.", "Tidak dapat menganalisis konflik file antar-mod.");
+        putId("No file conflicts between enabled mods.", "Tidak ada konflik file di antara mod yang aktif.");
+        putId("FILE CONFLICTS", "KONFLIK FILE");
+        putId("Data folder: ", "Folder data: ");
+        putId("SHARE", "BAGIKAN");
+        putId("Share save backup", "Bagikan cadangan data simpanan");
+        putId("Error sharing: ", "Gagal membagikan: ");
+        putId("Storage permission required", "Izin penyimpanan diperlukan");
+        putId("System data only · import ZIP/folder or export to Download", "Hanya data sistem · impor ZIP/folder atau ekspor ke Download");
+        putId("No saves yet · import ZIP/folder (JKSV / Checkpoint)", "Belum ada data simpanan · impor ZIP/folder (JKSV / Checkpoint)");
+        putId("No local backups · creates instant snapshots in user/save_backup_*", "Belum ada cadangan lokal · buat cadangan cepat di user/save_backup_*");
+        putId("There are no saves to back up yet.", "Belum ada data simpanan yang dapat dicadangkan.");
+        putId("Backup failed", "Pencadangan gagal");
+        putId("No local backups", "Tidak ada cadangan lokal");
+        putId("No backups found in user/save_backup_*. Tap BACKUP first.", "Cadangan tidak ditemukan di user/save_backup_*. Tekan CADANGKAN terlebih dahulu.");
+        putId("Restore Local Backup", "Pulihkan Cadangan Lokal");
+        putId("Confirm Restore", "Konfirmasi Pemulihan");
+        putId("Restore failed", "Pemulihan gagal");
+        putId("Selected backup is empty.", "Cadangan yang dipilih kosong.");
+        putId("Backup restored", "Cadangan berhasil dipulihkan");
+        putId("%.1f MB cached", "%.1f MB tersimpan dalam cache");
+        putId("No shader cache to clear", "Tidak ada cache shader untuk dihapus");
+        putId("Delete %.1f MB of compiled GPU cache (pipelines_*.bin and shaders_cache.pak). Keeps your saves, prewarm keys (.keys), shaders.pak, and game files.", "Hapus %.1f MB cache GPU yang telah dikompilasi (pipelines_*.bin dan shaders_cache.pak). Data simpanan, kunci prewarm (.keys), shaders.pak, dan file game tetap aman.");
+        putId("Clear Shader Cache", "Hapus Cache Shader");
+        putId("Cache cleared (%.1f MB freed)", "Cache dihapus (%.1f MB ruang dibebaskan)");
+        putId("Packed (%.1f MB) - ready", "Dikemas (%.1f MB) - siap");
+        putId("Packed (%.1f MB) - tap PACK to finish cleanup", "Dikemas (%.1f MB) - tekan KEMAS untuk menyelesaikan pembersihan");
+        putId("Loose .spv files - tap PACK to optimize & consolidate", "File .spv terpisah - tekan KEMAS untuk mengoptimalkan dan menggabungkannya");
+        putId("No shaders imported yet", "Belum ada shader yang diimpor");
+        putId("Shaders are already packed into shaders.pak", "Shader sudah dikemas ke dalam shaders.pak");
+        putId("No loose shader files found to pack", "Tidak ditemukan file shader terpisah untuk dikemas");
+        putId("Pack & Clean Shaders", "Kemas dan Bersihkan Shader");
+        putId("Optimizes, deduplicates, and packs all loose .spv files and results.tsv into one shaders.pak (takes ~1-2 min). Keeps your saves, keys (.keys), and import.txt. Needs ~350 MB free temporarily.", "Mengoptimalkan, menghapus duplikasi, dan mengemas semua file .spv terpisah beserta results.tsv ke dalam satu shaders.pak (sekitar 1–2 menit). Data simpanan, kunci (.keys), dan import.txt tetap aman. Membutuhkan sekitar 350 MB ruang kosong sementara.");
+        putId("Error importing CPK: ", "Gagal mengimpor CPK: ");
+        putId("Error exporting logs: ", "Gagal mengekspor log: ");
+        putId("Mods are loaded from bottom to top. The top entry has the highest priority and overrides conflicting files from lower entries.", "Mod dimuat dari urutan bawah ke atas. Entri paling atas memiliki prioritas tertinggi dan akan menggantikan file yang bertentangan dari entri di bawahnya.");
+        putId("You can also install mods manually by placing them in Persona 5 Royal/mods/ using this folder structure: Mod Name/romfs/CPK/PATCH1.CPK", "Anda juga dapat memasang mod secara manual dengan menempatkannya di Persona 5 Royal/mods/ menggunakan struktur folder berikut: Nama Mod/romfs/CPK/PATCH1.CPK");
+        putId("Cannot read %s. Please select the file again.", "Tidak dapat membaca %s. Silakan pilih file tersebut lagi.");
+        putId("Game: %s. One-time shader translation is needed.", "Game: %s. Shader perlu diterjemahkan satu kali.");
+        putId("exefs/main build %s is not base P5R 1.0.0.", "Build exefs/main %s bukan P5R 1.0.0 versi dasar.");
+        putId("%d save slot(s) · import ZIP/folder or export to Download", "%d slot data simpanan · impor ZIP/folder atau ekspor ke Download");
+        putId("%d local backup(s) · latest %s", "%d cadangan lokal · terbaru %s");
+        putId("Backup saved to user/%s", "Cadangan disimpan di user/%s");
+        putId("%d slots", "%d slot");
+        putId("Restore backup %s into user/save. Your current saves are automatically backed up first.", "Pulihkan cadangan %s ke user/save. Data simpanan saat ini akan dicadangkan terlebih dahulu secara otomatis.");
+        putId("\\n\\nYour previous saves were backed up to user/%s.", "\\n\\nData simpanan sebelumnya dicadangkan ke user/%s.");
+        putId("%d files restored (%s).", "%d file berhasil dipulihkan (%s).");
+        putId("%s\\n\\nClose the app completely and start it again.", "%s\\n\\nTutup aplikasi sepenuhnya, lalu buka kembali.");
+
     }
 }
