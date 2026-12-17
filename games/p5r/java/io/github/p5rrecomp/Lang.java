@@ -645,12 +645,13 @@ final class Lang {
         putId("exefs/main build %s is not base P5R 1.0.0.", "Build exefs/main %s bukan P5R 1.0.0 versi dasar.");
         putId("%d save slot(s) · import ZIP/folder or export to Download", "%d slot data simpanan · impor ZIP/folder atau ekspor ke Download");
         putId("%d local backup(s) · latest %s", "%d cadangan lokal · terbaru %s");
+        putId("Saved to Download/%s. Use Import to restore.", "Disimpan ke Download/%s. Gunakan tombol Impor untuk memulihkannya.");
         putId("Backup saved to user/%s", "Cadangan disimpan di user/%s");
         putId("%d slots", "%d slot");
         putId("Restore backup %s into user/save. Your current saves are automatically backed up first.", "Pulihkan cadangan %s ke user/save. Data simpanan saat ini akan dicadangkan terlebih dahulu secara otomatis.");
-        putId("\\n\\nYour previous saves were backed up to user/%s.", "\\n\\nData simpanan sebelumnya dicadangkan ke user/%s.");
+        putId("\n\nYour previous saves were backed up to user/%s.", "\n\nData simpanan sebelumnya dicadangkan ke user/%s.");
         putId("%d files restored (%s).", "%d file berhasil dipulihkan (%s).");
-        putId("%s\\n\\nClose the app completely and start it again.", "%s\\n\\nTutup aplikasi sepenuhnya, lalu buka kembali.");
+        putId("%s\n\nClose the app completely and start it again.", "%s\n\nTutup aplikasi sepenuhnya, lalu buka kembali.");
 
     }
 }
