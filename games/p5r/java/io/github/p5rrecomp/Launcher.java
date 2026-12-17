@@ -3342,17 +3342,26 @@ public class Launcher extends Activity {
 
     void exportSaves() {
         try {
-            File out = SaveFiles.export();
+            final File out = SaveFiles.export();
             if (out != null) {
                 android.media.MediaScannerConnection.scanFile(this, new String[] {out.getPath()}, null, null);
             }
             if (out == null) {
                 tell(t("No hay partidas", "No saves"), t("Todavía no hay partidas guardadas.", "There are no saves yet."));
             } else {
-                tell(t("Partidas exportadas", "Saves exported"),
+                P5Views.showMessageDialog(this,
+                        t("Partidas exportadas", "Saves exported"),
                         Lang.f("Guardadas en Descargas/%s. Se importan tal cual con el botón Importar.",
-                                "Saved to Download/%s. Use Import to restore.", out.getName()));
-                showSaveStatus();
+                                "Saved to Download/%s. Use Import to restore.", out.getName()),
+                        t("COMPARTIR", "SHARE"),
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                shareSaveZip(out);
+                            }
+                        },
+                        null, null,
+                        "OK");
             }
         } catch (Exception e) {
             tell(t("No se pudo exportar", "Export failed"), String.valueOf(e.getMessage()));
@@ -3568,7 +3577,7 @@ public class Launcher extends Activity {
             config.put("NX_RENDER_RES", "720p");
             config.put("NX_RES", "720p");
         }
-        for (String k : new String[] {"RENDER_SCALE", "NX_ANISO_MAX", "NX_LOD_BIAS", "NX_SHOW_FPS"}) config.remove(k);
+        for (String k : new String[] {"RENDER_SCALE", "NX_ANISO_MAX", "NX_LOD_BIAS", "NX_SHOW_FPS", "NX_STICK_RECENTER", "NX_TOUCH_CAM_MODE", "NX_SKIP_INTRO"}) config.remove(k);
         if ("auto".equals(config.get("NX_MAX_ANISO"))) config.remove("NX_MAX_ANISO");
         if ("auto".equals(config.get("NX_MALI_TRILINEAR"))) config.remove("NX_MALI_TRILINEAR");
         if ("auto".equals(config.get("NX_PUSH_DESCRIPTORS"))) config.remove("NX_PUSH_DESCRIPTORS");
@@ -3620,6 +3629,7 @@ public class Launcher extends Activity {
         }
         showShaderCache();
         showShaderPakStatus();
+        showSaveStatus();
     }
 
     long shaderCacheBytes() {
