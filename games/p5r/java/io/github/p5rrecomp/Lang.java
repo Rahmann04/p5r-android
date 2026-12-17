@@ -653,5 +653,8 @@ final class Lang {
         putId("%d files restored (%s).", "%d file berhasil dipulihkan (%s).");
         putId("%s\n\nClose the app completely and start it again.", "%s\n\nTutup aplikasi sepenuhnya, lalu buka kembali.");
 
+        putId("PRIORITY %d", "PRIORITAS %d");
+        putId("Data folder: %s", "Folder data: %s");
+
     }
 }
