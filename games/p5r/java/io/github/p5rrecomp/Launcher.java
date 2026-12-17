@@ -1925,7 +1925,7 @@ public class Launcher extends Activity {
             textCol.addView(title);
             TextView priority = new TextView(this);
             String priorityText = i == 0 ? t("PRIORIDAD MÁS ALTA", "HIGHEST PRIORITY")
-                    : t("PRIORIDAD " + (i + 1), "PRIORITY " + (i + 1));
+                    : Lang.f("PRIORITAS %d", "PRIORITY %d", i + 1);
             if (hasConflict) priorityText += "  •  " + t("CONFLICTO DE ARCHIVOS", "FILE CONFLICT");
             priority.setText(priorityText);
             priority.setTypeface(P5Theme.bodyRegular());
@@ -3237,7 +3237,7 @@ public class Launcher extends Activity {
 
         if (gameSub != null) {
             gameSub.setText(gameUri() != null ? gameName()
-                    : (hasData() ? t("Carpeta de datos: " + dataDir().getName(), "Data folder: " + dataDir().getName())
+                    : (hasData() ? Lang.f("Folder data: %s", "Data folder: %s", dataDir().getName())
                     : t("Ningún archivo elegido", "No game file selected")));
         }
         if (keysSub != null) {
@@ -3379,8 +3379,7 @@ public class Launcher extends Activity {
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(share, t("Compartir copia de partidas", "Share save backup")));
         } catch (Exception e) {
-            Toast.makeText(this, t("Error al compartir: " + e.getMessage(),
-                    "Error sharing: " + e.getMessage()), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, t("Error al compartir: ", "Error sharing: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -3850,8 +3849,7 @@ public class Launcher extends Activity {
             Toast.makeText(this, t("Traducción instalada en mods/translation/ (PATCH1.CPK)",
                     "Translation installed to mods/translation/ (PATCH1.CPK)"), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(this, t("Error al importar CPK: " + e.getMessage(),
-                    "Error importing CPK: " + e.getMessage()), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, t("Error al importar CPK: ", "Error importing CPK: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -3970,8 +3968,7 @@ public class Launcher extends Activity {
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(share, t("Compartir archivo de registros", "Share log file")));
         } catch (Exception e) {
-            Toast.makeText(this, t("Error al exportar registros: " + e.getMessage(),
-                    "Error exporting logs: " + e.getMessage()), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, t("Error al exportar registros: ", "Error exporting logs: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 }
