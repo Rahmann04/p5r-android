@@ -1845,7 +1845,8 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
                 }
             }
             const bool trilinear_slot =
-                (b->binding == 128u) || (r.object && (r.object->format == 0x4du || r.object->format == 0x4eu));
+                (b->binding >= 128u && b->binding <= 130u) ||
+                (r.object && (r.object->format == 0x4du || r.object->format == 0x4eu));
             ii.sampler = r.vk_sampler
                              ? r.vk_sampler
                              : sampler_for(r.sampler, b->image.depth, g_state.depth.depth_test, trilinear_slot);
@@ -2346,7 +2347,8 @@ uint32_t gather_textures(const std::vector<const ShaderInfo*>& shaders) {
                     ss->vk_sampler_cfg_gen = smp_cfg_gen;
                 }
                 const bool trilinear_slot =
-                    (b->binding == 128u) || (obj && (obj->format == 0x4du || obj->format == 0x4eu));
+                    (b->binding >= 128u && b->binding <= 130u) ||
+                    (obj && (obj->format == 0x4du || obj->format == 0x4eu));
                 // The same for every draw (a cache key built per binding otherwise, nvn_sampler.cpp). NX_LOD_BIAS applies
                 // to the 3D draws only: those that test depth.
                 VkSampler& vk = ss->vk_sampler[(b->image.depth ? 1 : 0) + (biased ? 2 : 0) + (trilinear_slot ? 4 : 0)];

@@ -1734,7 +1734,85 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
             }
         }
     }
-    const ProgramLayout& layout = (shaders == s_cached_shaders) ? *layout_ptr : program_layout(*shaders);
+    // NX_SKIP_DEAD_1080_PASS: skip unsampled offscreen 1920x1080 a9abaff78b92b1b4 rescale copy draws
+    // (saves ~0.60-0.65 ms GPU + 8.3 MB/f writeback on Mali-G57). Auto-recovers immediately if any pass
+    // or CopyTextureToTexture consumes the target; NX_SKIP_DEAD_1080_PASS=0 disables.
+    static const bool skip_dead_1080 = [] {
+        if (const char* e = std::getenv("NX_SKIP_DEAD_1080_PASS")) return e[0] != '0';
+#if defined(__ANDROID__)
+        return is_mali() && !is_mali_legacy_driver();
+#else
+        return false;
+#endif
+    }();
+    if (skip_dead_1080 && fs && fs->is_copy_fs && t.color_count >= 1 && !t.depth && t.colors[0] &&
+        g_frame.load(std::memory_order_relaxed) >= 12) {
+        const Texture* c0tx = get<Texture>(t.colors[0]);
+        GpuImage* c0img = c0tx ? c0tx->image.get() : nullptr;
+        if (c0img && !c0img->is_window_target && !c0img->hud && !c0tx->stride && c0img->rendered &&
+            c0img->width == 1920 && c0img->height == 1080) {
+            const uint64_t now_ns = submit_start_ns();
+            const uint64_t last_ns = c0tx->last_sampled.load(std::memory_order_relaxed);
+            bool all_unsampled = (!last_ns || (now_ns > last_ns && now_ns - last_ns > 2'000'000'000ull));
+            for (uint32_t k = 1; all_unsampled && k < t.color_count && k < 8; k++) {
+                if (!t.colors[k]) continue;
+                const Texture* etx = get<Texture>(t.colors[k]);
+                GpuImage* eimg = etx ? etx->image.get() : nullptr;
+                if (!etx || etx->stride || (eimg && eimg->is_window_target)) {
+                    all_unsampled = false;
+                    break;
+                }
+                const uint64_t elns = etx->last_sampled.load(std::memory_order_relaxed);
+                if (elns && !(now_ns > elns && now_ns - elns > 2'000'000'000ull)) {
+                    all_unsampled = false;
+                    break;
+                }
+            }
+            static uint64_t s_dead_1080_skipped = 0;
+            static bool s_dead_1080_recovered_logged = false;
+            if (all_unsampled) {
+                clears_discard_color_image(c0img);
+                for (uint32_t k = 1; k < t.color_count && k < 8; k++) {
+                    if (t.colors[k]) {
+                        if (GpuImage* eimg = image_of(t.colors[k])) clears_discard_color_image(eimg);
+                    }
+                }
+                if (s_dead_1080_skipped++ < 4)
+                    log("nvn: skipped unsampled 1920x1080 copy draw (c0=%llx fs=%s; NX_SKIP_DEAD_1080_PASS=0 to disable)",
+                        (unsigned long long)t.colors[0], fs->hash.c_str());
+                return skip_draw();
+            } else if (s_dead_1080_skipped > 0 && !s_dead_1080_recovered_logged) {
+                s_dead_1080_recovered_logged = true;
+                log("nvn: 1920x1080 copy draw auto-recovered (c0=%llx sampled again after %llu skips)",
+                    (unsigned long long)t.colors[0], (unsigned long long)s_dead_1080_skipped);
+            }
+        }
+    }
+    // NX_VS_ONLY_SHADOW: omit fragment shader on opaque depth-only passes (shadow maps when NX_SHADOWS=1)
+    // when the FS has no discard, no FragDepth write, and no storage side effects (nier-redo 137e250).
+    static const bool vs_only_shadow = [] {
+        if (const char* e = std::getenv("NX_VS_ONLY_SHADOW")) return e[0] != '0';
+#if defined(__ANDROID__)
+        return is_mali() && !is_mali_legacy_driver();
+#else
+        return false;
+#endif
+    }();
+    static thread_local std::vector<const ShaderInfo*> s_vs_only_shaders;
+    if (vs_only_shadow && depth_only(t) && t.depth != 0 && fs &&
+        !fs->refl.uses_discard && !fs->refl.writes_depth && !fs->refl.has_side_effects &&
+        !g_state.alpha_to_coverage && (g_state.color.alpha_test == 0 || g_state.color.alpha_test == 8) &&
+        !debug_shader_overrides_active() && !s_snap_fs.active && !s_dump_fs.active) {
+        static int s_vs_only_logs = 0;
+        if (s_vs_only_logs++ < 4)
+            log("nvn: VS-only depth pass active (vs=%s dropped fs=%s; NX_VS_ONLY_SHADOW=0 to disable)",
+                vs->hash.c_str(), fs->hash.c_str());
+        fs = nullptr;
+        s_vs_only_shaders.assign(1, vs);
+        shaders = &s_vs_only_shaders;
+        layout_ptr = &program_layout(*shaders);
+    }
+    const ProgramLayout& layout = (shaders == s_cached_shaders || shaders == &s_vs_only_shaders) ? *layout_ptr : program_layout(*shaders);
 
     // NX_SNAP_FS_BEFORE=<hash>[@<first draw>]: snapshot colour target 0 before draws with that fragment shader
     // (what a feedback pass like a tonemap reads), 8 at most.
@@ -1831,15 +1909,23 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
                 }
                 const Texture* ctx = get<Texture>(ctex);
                 if (!ctx) break;
-                if (GpuImage* cimg = ctx->image.get(); cimg && (cimg->is_window_target || clears_pending_image(cimg)))
-                    break;
+                if (ctx->stride) break;
+                GpuImage* cimg = ctx->image.get();
+                if (cimg && cimg->is_window_target) break;
                 const uint64_t last_ns = ctx->last_sampled.load(std::memory_order_relaxed);
                 const bool unsampled = (!last_ns || (now_ns > last_ns && now_ns - last_ns > 2'000'000'000ull));
                 if (!unsampled) break;
+                // Only drop a pending clear on an image already rendered/initialized in earlier frames.
+                if (cimg && clears_pending_image(cimg) && !cimg->rendered) break;
                 new_cnt--;
             }
         }
         if (new_cnt < tp->color_count) {
+            for (uint32_t k = new_cnt; k < tp->color_count && k < 8; k++) {
+                if (tp->colors[k]) {
+                    if (GpuImage* cimg = image_of(tp->colors[k])) clears_discard_color_image(cimg);
+                }
+            }
             if (tp != &detached) detached = *tp;
             for (uint32_t k = new_cnt; k < detached.color_count && k < 8; k++) detached.colors[k] = 0;
             detached.color_count = new_cnt;
@@ -2297,11 +2383,18 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
             g_draw_prof.pipe_mru_hits++;
         } else {
             g_draw_prof.pipe_full_hits++;
+            static const bool s_async_allow_ui =
+                std::getenv("NX_ASYNC_ALLOW_UI") && std::getenv("NX_ASYNC_ALLOW_UI")[0] == '1';
             auto is_async_safe_draw = [&]() -> bool {
                 if (g_frame.load(std::memory_order_relaxed) < 90) return false;
                 if (!fs || depth_only(tt)) return false;
-                const uint32_t vcount = indexed ? uint32_t(c.i[0]) : uint32_t(c.i[1]);
-                if (!g_state.depth.depth_test && !g_state.depth.depth_write && vcount <= 6) return false;
+                // Keep all 2D / UI / HUD / loading-transition / fullscreen-post draws synchronous so batched
+                // multi-quad HUD widgets (e.g. P5R date/weather calendar, walking-people transition) never flicker
+                // on first appearance; 3D world, characters, and depth-tested VFX stay async.
+                if (!s_async_allow_ui) {
+                    if (!g_state.depth.depth_test && !g_state.depth.depth_write) return false;
+                    if (ui_draw) return false;
+                }
                 if (tt.views.level[0] > 0) return false;
                 if (s_pass_fresh_bake) return false;
                 GpuImage* c0 = tt.color_count && tt.colors[0] ? image_of(tt.colors[0]) : nullptr;
@@ -2554,14 +2647,16 @@ void linear_targets_write_back(VkCommandBuffer cb) {  // before the submit ends,
                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, uint32_t(todo.size()), to);
     for (const Copy& c : todo) {
         const uint64_t size = uint64_t(c.tx->stride) * (c.tx->height - 1) + uint64_t(c.tx->width) * c.texel;
-        Upload up = upload_alloc(size, 16);
+        ReadbackAlloc rb = readback_alloc(size, 16);
+        const Upload& up = rb.upload;
         VkBufferImageCopy r{};
         r.bufferOffset = up.offset;
         r.bufferRowLength = c.tx->stride / c.texel;
         r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         r.imageExtent = {c.tx->width, c.tx->height, 1};
         p_vkCmdCopyImageToBuffer(cb, c.img->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, up.buffer, 1, &r);
-        g_late_write_backs.push_back({up.ptr, reinterpret_cast<uint8_t*>(c.tx->memory), size, nullptr});
+        g_late_write_backs.push_back({up.ptr, reinterpret_cast<uint8_t*>(c.tx->memory), size, nullptr,
+                                      rb.memory, rb.mem_offset, rb.mem_size, rb.need_invalidate});
         g_linear_copies++, bytes += size;
     }
     VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};  // the copies, for the host once the fence signals

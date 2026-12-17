@@ -227,6 +227,14 @@ constexpr VkBufferUsageFlags kUploadUsage =
     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
     VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
 Upload upload_alloc(uint64_t size, uint64_t align);
+struct ReadbackAlloc {
+    Upload upload{};
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint64_t mem_offset = 0;
+    uint64_t mem_size = 0;
+    bool need_invalidate = false;
+};
+ReadbackAlloc readback_alloc(uint64_t size, uint64_t align);
 // nvn_frames.cpp: a buffer of its own for one big texture upload, freed when the submit being recorded retires.
 Upload staging_alloc(uint64_t size);
 // nvn_pipeline_cache.cpp: the on-disk pipeline cache, and the cost of what the replay creates (logged per window).
@@ -261,6 +269,10 @@ struct WriteBack {
     uint64_t size;
     // The guest bytes as they were when the copy was made: only what the GPU changed goes back (nvn_written.cpp).
     std::shared_ptr<std::vector<uint8_t>> before;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    uint64_t mem_offset = 0;
+    uint64_t mem_size = 0;
+    bool need_invalidate = false;
 };
 void apply_write_back(const WriteBack& w);  // nvn_written.cpp
 // Deferred write-backs (nvn_frames.cpp): those of earlier submits over [p, p + size) are applied first. Every
@@ -388,6 +400,7 @@ void draw_clear(VkCommandBuffer cb, const Targets& targets, const Cmd& c);  // n
 bool draw_clear_texture_deferred(VkCommandBuffer cb, const Targets& dt, const VkClearColorValue& color);
 // nvn_clears.cpp: clears pending as the next pass's loadOps; nvn_draw.cpp: the open pass, for it.
 bool clears_pending_image(const GpuImage* img);
+void clears_discard_color_image(const GpuImage* img);
 bool clears_pending_other(const Targets& t);
 uint32_t clears_apply(const Targets& t, VkRenderingAttachmentInfo* colors, VkRenderingAttachmentInfo& depth,
                       VkRenderingAttachmentInfo& stencil);

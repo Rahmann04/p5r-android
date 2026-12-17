@@ -23,6 +23,8 @@
 
 #include "vk_bridge.h"  // Vulkan headers without prototypes; the dispatch table is vk_gen.h
 
+#include "nvn_flat_map.h"
+
 namespace nx::nvn {
 
 // The SDK driver's implementation of an NVN proc (0 if it has none). Resolved through its own nvnBootstrapLoader.
@@ -61,7 +63,7 @@ struct ObjectsLock {
     void unlock_shared() { m.unlock_shared(); }
 };
 ObjectsLock& objects_lock();
-std::unordered_map<uint64_t, std::unique_ptr<Object>>& objects();
+FlatMap<uint64_t, std::unique_ptr<Object>, FlatIntHash>& objects();
 
 // Texture incarnations (nvn_incarnation.cpp, docs/nvn/DEBUG.md #55). Game threads re-initialize and finalize texture
 // structs while another thread replays a submit (Wonder's dynamic-resolution targets, every frame). A replay resolves
