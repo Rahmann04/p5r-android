@@ -1683,7 +1683,7 @@ public class Launcher extends Activity {
         list.setPadding(0, dp(4), 0, dp(16));
 
         TextView modsInfo = new TextView(this);
-        modsInfo.setText("Mods are loaded from bottom to top. The top entry has the highest priority and overrides conflicting files from lower entries.");
+        modsInfo.setText(t("Mod dimuat dari urutan bawah ke atas. Entri paling atas memiliki prioritas tertinggi dan akan menggantikan file yang bertentangan dari entri di bawahnya.", "Mods are loaded from bottom to top. The top entry has the highest priority and overrides conflicting files from lower entries."));
         modsInfo.setTypeface(P5Theme.bodyRegular());
         modsInfo.setTextSize(12f);
         modsInfo.setTextColor(P5Theme.MUTED_TEXT);
@@ -1691,7 +1691,7 @@ public class Launcher extends Activity {
         list.addView(modsInfo);
 
         TextView manualInstallInfo = new TextView(this);
-        manualInstallInfo.setText("You can also install mods manually by placing them in Persona 5 Royal/mods/ using this folder structure: Mod Name/romfs/CPK/PATCH1.CPK");
+        manualInstallInfo.setText(t("Anda juga dapat memasang mod secara manual dengan menempatkannya di Persona 5 Royal/mods/ menggunakan struktur folder berikut: Nama Mod/romfs/CPK/PATCH1.CPK", "You can also install mods manually by placing them in Persona 5 Royal/mods/ using this folder structure: Mod Name/romfs/CPK/PATCH1.CPK"));
         manualInstallInfo.setTypeface(P5Theme.bodyRegular());
         manualInstallInfo.setTextSize(12f);
         manualInstallInfo.setTextColor(P5Theme.MUTED_TEXT);
