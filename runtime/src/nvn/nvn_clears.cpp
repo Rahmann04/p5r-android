@@ -469,7 +469,7 @@ void draw_clear(VkCommandBuffer cb, const Targets& t, const Cmd& c) {
     if (!transfer && !eager && !scissored && !masked && !pass_open_on(t)) {
         VkExtent2D e = targets_extent(t);
         if (full.width <= e.width && full.height <= e.height) {  // the pass covers it: a loadOp can clear it
-            pass_end_only(cb, 3);  // other targets' pass, and their pending clears
+            if (!clears_v2() || pass_attaches(img)) pass_end_only(cb, 3);  // keep open pass when clearing an unrelated target
             auto same = [&] {
                 for (Pending& p : g_list)
                     if (targets_same(p.t, t)) return &p;
@@ -491,8 +491,11 @@ void draw_clear(VkCommandBuffer cb, const Targets& t, const Cmd& c) {
                     } else {
                         ++it;
                     }
-                for (const Pending& r : run) clears_flush_reason(12), flush_entry(cb, r);
-                if (!run.empty()) rebuild_pending_bloom();
+                if (!run.empty()) {
+                    pass_end_only(cb, 3);
+                    for (const Pending& r : run) clears_flush_reason(12), flush_entry(cb, r);
+                    rebuild_pending_bloom();
+                }
             }
             Pending* e = same();
             if (!e) g_list.push_back({true, t}), e = &g_list.back();
@@ -523,12 +526,18 @@ void draw_clear(VkCommandBuffer cb, const Targets& t, const Cmd& c) {
         g_scissor_lost += scissored, g_mask_fallback += masked;
         draw_end_rendering(cb, 4);
         transition(cb, *img, VK_IMAGE_LAYOUT_GENERAL);
+        img->rendered = true;
         VkImageSubresourceRange r{a.aspectMask, std::min<uint32_t>(level, img->levels - 1), 1,
                                   std::min<uint32_t>(color ? t.views.layer[c.n] : t.views.layer[8], img->layers - 1), 1};
         if (color)
             p_vkCmdClearColorImage(cb, img->image, VK_IMAGE_LAYOUT_GENERAL, &a.clearValue.color, 1, &r);
         else
             p_vkCmdClearDepthStencilImage(cb, img->image, VK_IMAGE_LAYOUT_GENERAL, &a.clearValue.depthStencil, 1, &r);
+        VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0,
+                               nullptr, 0, nullptr);
         return;
     }
     if (masked && mask_clear(cb, t, c.n, c.mask & 0xF, c.f, rect)) {

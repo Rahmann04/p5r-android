@@ -163,10 +163,12 @@ bool init() {
     VkPhysicalDeviceProperties props{};
     p_vkGetPhysicalDeviceProperties(g_physical, &props);
     g_device_props = props;
-    if (is_xclipse()) log("nvn/vk: Samsung Xclipse GPU detected (forcing CPU BC texture decode for compatibility)");
+    if (is_xclipse()) log("nvn/vk: Samsung Xclipse GPU detected (forcing CPU BC texture decode and disabling EDS3 for compatibility)");
     if (is_mali()) log("nvn/vk: ARM Mali GPU detected");
+    if (is_turnip()) log("nvn/vk: Mesa Turnip driver detected (safe RGBA16F HDR and UBWC format lists disabled)");
+    else if (is_adreno_6xx_or_older()) log("nvn/vk: Qualcomm Adreno 6xx stock driver detected (safe RGBA16F HDR, D32S8 depth, and UBWC format lists disabled)");
     if (is_adreno_8xx()) log("nvn/vk: Qualcomm Adreno 8xx GPU detected (disabling chunked submits to avoid battle hang)");
-    if (is_powervr()) log("nvn/vk: PowerVR GPU detected (pipelines with an unused colour slot skip the pipeline cache)");
+    if (is_powervr()) log("nvn/vk: PowerVR GPU detected (safe RGBA16F HDR, sync pipelines, EDS3/UBWC/push-desc disabled, unused-slot cache skip)");
     p_vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
 #if defined(__ANDROID__)
     // All Android mobile SoCs (Mali, Adreno, PowerVR) share system memory with the CPU.
@@ -219,7 +221,20 @@ bool init() {
     } fport;
     // A Vulkan 1.1 or 1.2 device (Adreno 610, PowerVR BXM: the mid-range phones P5R targets) knows no 1.3 feature
     // struct: none is chained, and without dynamic rendering the passes are render pass objects (nvn_renderpass.cpp).
+    const bool v12 = props.apiVersion >= VK_API_VERSION_1_2;
     const bool v13 = props.apiVersion >= VK_API_VERSION_1_3;
+    VkPhysicalDeviceVulkan12Features f12_en{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    bool indirect_count_core = false;
+    if (v12) {
+        VkPhysicalDeviceVulkan12Features f12_q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 q12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        q12.pNext = &f12_q;
+        p_vkGetPhysicalDeviceFeatures2(g_physical, &q12);
+        if (f12_q.drawIndirectCount) {
+            f12_en.drawIndirectCount = VK_TRUE;
+            indirect_count_core = true;
+        }
+    }
     features.pNext = v13 ? &f13 : nullptr;
     void** tail = v13 ? &f13.pNext : &features.pNext;
     // Core 1.1: the translated vertex shaders that read the draw's base vertex/instance declare DrawParameters.
@@ -240,9 +255,9 @@ bool init() {
         dexts.push_back("VK_EXT_primitive_topology_list_restart");
         *tail = &flr, tail = &flr.pNext;
     }
-    // Draws counted by an occlusion query's result (nvn_occlusion.cpp): core in 1.2, an extension on the Adreno 610.
-    const bool indirect_count = has_extension(dext, "VK_KHR_draw_indirect_count");
-    if (indirect_count) dexts.push_back("VK_KHR_draw_indirect_count");
+    // Draws counted by an occlusion query's result (nvn_occlusion.cpp): core in 1.2, an extension on Vulkan 1.1.
+    const bool indirect_count_ext = !indirect_count_core && has_extension(dext, "VK_KHR_draw_indirect_count");
+    if (indirect_count_ext) dexts.push_back("VK_KHR_draw_indirect_count");
     // When each frame reached the screen (A/V sync, picture_latency_ns). NX_DISPLAY_TIMING=0: not asked.
     const bool display_timing = has_extension(dext, "VK_GOOGLE_display_timing") &&
                                 !(std::getenv("NX_DISPLAY_TIMING") && std::getenv("NX_DISPLAY_TIMING")[0] == '0');
@@ -252,6 +267,9 @@ bool init() {
         *tail = &fport, tail = &fport.pNext;
     }
     p_vkGetPhysicalDeviceFeatures2(g_physical, &features);
+    if (indirect_count_core) {
+        *tail = &f12_en, tail = &f12_en.pNext;
+    }
     {   // The translated shaders assume Maxwell's warp of 32 (TRANSLATOR.md). Intel runs subgroups of 8, 16 or 32 as its
         // compiler chooses; where the size can be pinned (core 1.3 subgroup size control), compute pipelines pin 32.
         VkPhysicalDeviceSubgroupSizeControlProperties sgc{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
@@ -303,7 +321,7 @@ bool init() {
     // disappearing geometry): default to static pipelines unless explicitly overridden via NX_DYNAMIC_STATE=1.
     const char* dyn_env = std::getenv("NX_DYNAMIC_STATE");
     const bool want_dyn = (dyn_env && dyn_env[0]) ? (dyn_env[0] != '0') : !is_mali_legacy_driver();
-    const bool want_eds3 = want_dyn && !is_powervr() && !(std::getenv("NX_EDS3") && std::getenv("NX_EDS3")[0] == '0');
+    const bool want_eds3 = want_dyn && !is_powervr() && !is_xclipse() && !(std::getenv("NX_EDS3") && std::getenv("NX_EDS3")[0] == '0');
     const bool has_eds1_ext = has_extension(dext, "VK_EXT_extended_dynamic_state");
     const bool has_eds2_ext = has_extension(dext, "VK_EXT_extended_dynamic_state2");
     const bool has_eds3_ext = has_extension(dext, "VK_EXT_extended_dynamic_state3");
@@ -369,17 +387,29 @@ bool init() {
     }
     log("nvn/vk: attachment storeOp NONE %s", g_load_store_op_none ? "enabled" : "disabled");
 
-    // Opt-in VK_KHR_push_descriptor fast path for volatile Set 0 UBOs (NX_PUSH_DESCRIPTORS=1; default 0 on Mali
-    // to preserve existing pipelines_*_v2.bin disk cache and zero-allocation DescBank + dynamic-offset reuse).
+    // VK_KHR_push_descriptor fast path for volatile Set 0 UBOs:
+    // Defaults ON on Android GPUs supporting VK_KHR_push_descriptor (maxPushDescriptors >= 16), excluding
+    // legacy Mali drivers (< r54p1) and PowerVR. Escape hatch: NX_PUSH_DESCRIPTORS=0.
     const char* pd_env = std::getenv("NX_PUSH_DESCRIPTORS");
-    const bool want_push_desc = (pd_env && pd_env[0] == '1') && has_extension(dext, "VK_KHR_push_descriptor");
+    const bool pd_forced_on = (pd_env && pd_env[0] != '\0' && pd_env[0] != '0');
+    bool want_push_desc = false;
+    if (has_extension(dext, "VK_KHR_push_descriptor")) {
+        if (pd_env && pd_env[0]) {
+            want_push_desc = (pd_env[0] != '0');
+        } else {
+#if defined(__ANDROID__)
+            want_push_desc = !is_mali_legacy_driver() && !is_powervr();
+#endif
+        }
+    }
     if (want_push_desc) {
         VkPhysicalDevicePushDescriptorPropertiesKHR pdp{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR};
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         p2.pNext = &pdp;
         p_vkGetPhysicalDeviceProperties2(g_physical, &p2);
-        if (pdp.maxPushDescriptors > 0) {
+        const uint32_t min_push = pd_forced_on ? 1u : 16u;
+        if (pdp.maxPushDescriptors >= min_push) {
             dexts.push_back("VK_KHR_push_descriptor");
             g_max_push_descriptors = pdp.maxPushDescriptors;
         }
@@ -491,7 +521,7 @@ bool init() {
         g_cmd_push_descriptor_set =
             reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(gdpa(g_device, "vkCmdPushDescriptorSetKHR"));
         g_push_descriptor_enabled = (g_cmd_push_descriptor_set != nullptr);
-        log("nvn/vk: VK_KHR_push_descriptor %s (maxPushDescriptors=%u, NX_PUSH_DESCRIPTORS=1)",
+        log("nvn/vk: VK_KHR_push_descriptor %s (maxPushDescriptors=%u, NX_PUSH_DESCRIPTORS=0 to disable)",
             g_push_descriptor_enabled ? "enabled" : "unavailable", g_max_push_descriptors);
     }
     pipeline_cache();
@@ -501,16 +531,23 @@ bool init() {
                              : nullptr;
         log("nvn/vk: display timing %s", g_past_timing ? "on (the picture's real latency)" : "not loaded");
     }
-    if (indirect_count) {  // device commands of an extension: from the device (the loader may not know them)
+    if (indirect_count_core || indirect_count_ext) {
         if (gdpa) {
+            auto load_ic = [&](const char* core_name, const char* ext_name) -> PFN_vkVoidFunction {
+                PFN_vkVoidFunction fn = nullptr;
+                if (indirect_count_core) fn = gdpa(g_device, core_name);
+                if (!fn) fn = gdpa(g_device, ext_name);
+                return fn;
+            };
             p_vkCmdDrawIndexedIndirectCountKHR = reinterpret_cast<PFN_vkCmdDrawIndexedIndirectCountKHR>(
-                gdpa(g_device, "vkCmdDrawIndexedIndirectCountKHR"));
-            p_vkCmdDrawIndirectCountKHR =
-                reinterpret_cast<PFN_vkCmdDrawIndirectCountKHR>(gdpa(g_device, "vkCmdDrawIndirectCountKHR"));
+                load_ic("vkCmdDrawIndexedIndirectCount", "vkCmdDrawIndexedIndirectCountKHR"));
+            p_vkCmdDrawIndirectCountKHR = reinterpret_cast<PFN_vkCmdDrawIndirectCountKHR>(
+                load_ic("vkCmdDrawIndirectCount", "vkCmdDrawIndirectCountKHR"));
         }
         g_indirect_count = p_vkCmdDrawIndexedIndirectCountKHR && p_vkCmdDrawIndirectCountKHR;
     }
-    log("nvn/vk: draw indirect count %u, drawIndirectFirstInstance %u", g_indirect_count ? 1u : 0u,
+    log("nvn/vk: draw indirect count %u (%s), drawIndirectFirstInstance %u", g_indirect_count ? 1u : 0u,
+        g_indirect_count ? (indirect_count_core ? "core 1.2" : "KHR ext") : "unavailable",
         g_features.drawIndirectFirstInstance);
 
     VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -706,6 +743,20 @@ bool is_mali() {
 bool is_mali_legacy_driver() { return g_mali_legacy_driver; }
 bool is_adreno() {
     return std::strstr(g_device_props.deviceName, "Adreno") != nullptr || g_device_props.vendorID == 0x5143;
+}
+bool is_turnip() {
+    std::string name = g_device_props.deviceName;
+    for (char& c : name) c = std::tolower(static_cast<unsigned char>(c));
+    return name.find("turnip") != std::string::npos || name.find("freedreno") != std::string::npos ||
+           name.find("purplevk") != std::string::npos;
+}
+bool is_adreno_6xx_or_older() {
+    std::string name = g_device_props.deviceName;
+    for (char& c : name) c = std::tolower(static_cast<unsigned char>(c));
+    size_t pos = name.find("adreno");
+    if (pos == std::string::npos) return false;
+    while (pos < name.size() && !std::isdigit(static_cast<unsigned char>(name[pos]))) pos++;
+    return pos < name.size() && name[pos] >= '1' && name[pos] <= '6';
 }
 bool is_powervr() {
     return std::strstr(g_device_props.deviceName, "PowerVR") != nullptr || g_device_props.vendorID == 0x1010;
@@ -987,7 +1038,10 @@ void present_headless(uint64_t texture) {
     debug_dump_textures(presents);
     g_replay_frame.fetch_add(1, std::memory_order_relaxed);
     trim_idle_images();
+    drs_step_frame();
 }
+
+std::atomic<uint64_t> g_replay_presents{0};
 
 uint64_t picture_latency_ns() { return g_picture_latency.load(std::memory_order_relaxed); }
 
@@ -1093,6 +1147,7 @@ void gpu_present(uint64_t texture, const int32_t* crop, uint64_t origin_ns) {
     debug_hud_dump(presents);  // dump_hud (nvn_debug.cpp): only when a frame was armed
     g_replay_frame.fetch_add(1, std::memory_order_relaxed);
     trim_idle_images();
+    drs_step_frame();
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;
     pi.pWaitSemaphores = &rendered;
@@ -1122,6 +1177,7 @@ void gpu_present(uint64_t texture, const int32_t* crop, uint64_t origin_ns) {
             }
     }
     plat::frame_presented();  // cores, CPU time, present intervals (frame_stats.cpp)
+    g_replay_presents.fetch_add(1, std::memory_order_relaxed);
     // SUBOPTIMAL re-makes the swapchain only when the surface size changed: Android returns it for every present when
     // the swapchain's transform is not the display's (a Galaxy S23 did for Hades), a rebuild per frame.
     bool remake = r == VK_ERROR_OUT_OF_DATE_KHR;

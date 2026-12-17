@@ -57,6 +57,8 @@ struct GpuImage {
 // NX_LOW_3D (nvn_image.cpp): 3D scene render targets (960x540) are created at 720x405 (0.75x, 480p) or 640x360 (0.667x, 360p)
 // to dramatically cut GPU fillrate on low-end GPUs, while HUD/menus and swapchain stay at crisp 720p/1080p.
 bool low_3d_on();
+bool drs_enabled();
+void drs_step_frame();
 int32_t low_3d_num();
 int32_t low_3d_den();
 inline int32_t low_3d_down(int64_t v) {
@@ -148,7 +150,9 @@ bool is_xclipse();
 bool is_mali();
 bool is_mali_legacy_driver();
 bool is_adreno();
+bool is_adreno_6xx_or_older();
 bool is_adreno_8xx();
+bool is_turnip();
 bool is_powervr();
 bool gpu_require_subgroup32();  // compute pipelines pin the subgroup size to 32 (nvn_pipeline.cpp)
 bool gpu_is_integrated();  // the device in use is an integrated GPU (set when the device is made)
@@ -309,7 +313,9 @@ bool pipelined();  // NX_PIPELINED: fences not waited for, write-backs copied be
 void log_device_caps(VkPhysicalDevice physical, const std::vector<VkExtensionProperties>& extensions);
 uint32_t upload_memory_type(uint32_t bits);
 bool native_r11g11b10();
-bool ubwc_flags();  // MUTABLE_FORMAT only with a format list (nvn_caps.cpp; Android)  // NVN 0x3f as B10G11R11_UFLOAT (nvn_caps.cpp; Android)  // the upload ring's memory type (nvn_caps.cpp)
+bool ubwc_flags();  // MUTABLE_FORMAT only with a format list (nvn_caps.cpp; Android)
+bool format_can_blend(VkFormat f);
+extern std::atomic<uint64_t> g_replay_presents;
 void frame_init(VkCommandPool pool, uint32_t family, VkBuffer ring, uint8_t* ring_ptr, uint64_t ring_size);
 VkCommandBuffer frame_begin(bool replay);  // NX_ASYNC_GPU, replay: submits with write-backs retired first
 VkSemaphore frame_acquire_semaphore();
@@ -435,6 +441,7 @@ bool pass_attaches(const GpuImage* img);
 bool pass_open_for_hint(const Targets& t);
 void pass_set_ds_store_hint(bool reads_depth, bool writes_depth, bool uses_stencil, bool writes_stencil = true);
 void pass_clear_ds_store_hint();
+bool dead_copy_target_skippable(uint64_t guest);
 VkExtent2D pass_extent();
 void pass_begin(VkCommandBuffer cb, const Targets& t);
 void pass_mark_written(uint32_t bits);
