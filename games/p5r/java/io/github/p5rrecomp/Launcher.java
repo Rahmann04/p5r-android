@@ -761,7 +761,7 @@ public class Launcher extends Activity {
                 "Idioma del texto del juego (las voces se eligen dentro del juego)",
                 "In-game text language (voice track is chosen in-game)",
                 new String[] {"auto", "id-launcher", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant"},
-                new String[] {"Otomatis", "Bahasa Indonesia (khusus launcher)", "English", "Español", "Français", "Deutsch",
+                new String[] {"Otomatis", "Bahasa Indonesia (Launcher only)", "English", "Español", "Français", "Deutsch",
                         "Italiano", "日本語", "한국어", "简体中文", "繁體中文"},
                 new String[] {"Automatic", "Indonesian (launcher only)", "English", "Español", "Français", "Deutsch",
                         "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"}, 0, true));
