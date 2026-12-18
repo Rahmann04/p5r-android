@@ -656,5 +656,34 @@ final class Lang {
         putId("PRIORITY %d", "PRIORITAS %d");
         putId("Data folder: %s", "Folder data: %s");
 
+        // Additional launcher, shader preparation, and control-editor text.
+        putId("\\n\\nYour previous saves are in user/%s.", "\\n\\nData simpanan sebelumnya berada di user/%s.");
+        putId("\\n\\nYour previous saves were backed up to user/%s.", "\\n\\nData simpanan sebelumnya dicadangkan ke user/%s.");
+        putId("%s\\n\\nClose the app completely and start it again.", "%s\\n\\nTutup aplikasi sepenuhnya, lalu buka kembali.");
+        putId("PACKING SHADERS", "MENGEMAS SHADER");
+        putId("PREPARING THE GAME", "MENYIAPKAN GAME");
+        putId("SHADERS.PAK · ONE-TIME", "SHADERS.PAK · SEKALI SAJA");
+        putId("SHADERS · ONE-TIME", "SHADER · SEKALI SAJA");
+        putId("Optimizes, deduplicates, and consolidates loose .spv files into one shaders.pak bundle. Keep the app open until it finishes.", "Mengoptimalkan, menghapus duplikasi, dan menggabungkan file .spv menjadi satu paket shaders.pak. Biarkan aplikasi tetap terbuka hingga selesai.");
+        putId("BACK", "KEMBALI");
+        putId("Scanning shader folder...", "Memindai folder shader...");
+        putId("Opening the game...", "Membuka game...");
+        putId("Done.", "Selesai.");
+        putId("Could not pack shaders.pak: ", "Tidak dapat mengemas shaders.pak: ");
+        putId("Extracting the game's shaders (%d of %d)...", "Mengekstrak shader game (%d dari %d)...");
+        putId("Translating the shaders (%d of %d)...", "Mengonversi shader (%d dari %d)...");
+        putId("Optimizing and packing shaders (%d of %d)...", "Mengoptimalkan dan mengemas shader (%d dari %d)...");
+        putId("Finishing...", "Menyelesaikan...");
+        putId("Cleaning loose files (%d of %d)...", "Membersihkan file lepas (%d dari %d)...");
+        putId("UNDO", "URUNGKAN");
+        putId("SAVE", "SIMPAN");
+        putId("ABXY: GROUP", "ABXY: KELOMPOK");
+        putId("ABXY: FREE", "ABXY: BEBAS");
+        putId("SNAP: OFF", "KISI: NONAKTIF");
+        putId("SNAP: FINE", "KISI: RAPAT");
+        putId("SNAP: COARSE", "KISI: RENGGANG");
+        putId("SHOW", "TAMPILKAN");
+        putId("HIDE", "SEMBUNYIKAN");
+
     }
 }
