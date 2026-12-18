@@ -760,10 +760,10 @@ public class Launcher extends Activity {
                 "Idioma de textos y subtítulos", "Text & Subtitle Language",
                 "Idioma del texto del juego (las voces se eligen dentro del juego)",
                 "In-game text language (voice track is chosen in-game)",
-                new String[] {"auto", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant", "id-launcher"},
-                new String[] {"Automático", "English", "Español", "Français", "Deutsch",
-                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"},
-                new String[] {"Automatic", "English", "Español", "Français", "Deutsch",
+                new String[] {"auto", "id-launcher", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant"},
+                new String[] {"Otomatis", "Bahasa Indonesia (khusus launcher)", "English", "Español", "Français", "Deutsch",
+                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文"},
+                new String[] {"Automatic", "Indonesian (launcher only)", "English", "Español", "Français", "Deutsch",
                         "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"}, 0, true));
 
         // PERFORMANCE (Engine & Pacing -> Visual Quality -> Diagnostics)
@@ -3065,7 +3065,7 @@ public class Launcher extends Activity {
         }
         if ("id".equals(config.get("launcher_language"))) {
             Option languageOption = findOption("language");
-            if (languageOption != null) languageOption.pick = languageOption.values.length - 1;
+            if (languageOption != null) languageOption.pick = 1;
         }
         syncOptionViews();
         updateWallpaperUi();
