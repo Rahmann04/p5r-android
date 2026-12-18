@@ -682,5 +682,19 @@ final class Lang {
         putId("SHOW", "TAMPILKAN");
         putId("HIDE", "SEMBUNYIKAN");
 
+        putId("ALL ASYNC", "SEMUA ASINKRON");
+        putId("COMPACT", "RINGKAS");
+        putId("FULL", "PENUH");
+        putId("LARGE", "BESAR");
+        putId("SMALL", "KECIL");
+        putId("SMART", "CERDAS");
+        putId("START", "MULAI");
+        putId("Bottom Center", "Bawah Tengah");
+        putId("Bottom Left", "Bawah Kiri");
+        putId("Bottom Right", "Bawah Kanan");
+        putId("Top Center", "Atas Tengah");
+        putId("Top Left", "Atas Kiri");
+        putId("Top Right", "Atas Kanan");
+
     }
 }
