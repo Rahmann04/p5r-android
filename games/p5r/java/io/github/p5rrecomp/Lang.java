@@ -657,9 +657,6 @@ final class Lang {
         putId("Data folder: %s", "Folder data: %s");
 
         // Additional launcher, shader preparation, and control-editor text.
-        putId("\\n\\nYour previous saves are in user/%s.", "\\n\\nData simpanan sebelumnya berada di user/%s.");
-        putId("\\n\\nYour previous saves were backed up to user/%s.", "\\n\\nData simpanan sebelumnya dicadangkan ke user/%s.");
-        putId("%s\\n\\nClose the app completely and start it again.", "%s\\n\\nTutup aplikasi sepenuhnya, lalu buka kembali.");
         putId("PACKING SHADERS", "MENGEMAS SHADER");
         putId("PREPARING THE GAME", "MENYIAPKAN GAME");
         putId("SHADERS.PAK · ONE-TIME", "SHADERS.PAK · SEKALI SAJA");
