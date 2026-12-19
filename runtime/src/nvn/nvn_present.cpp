@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 #include "platform.h"
 #include "touch_layout.h"
 
@@ -475,14 +476,28 @@ bool hud_ensure_image() {
     p_vkGetImageMemoryRequirements(d, g_hud.img.image, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (p_vkAllocateMemory(d, &ai, nullptr, &g_hud.img.memory) != VK_SUCCESS ||
-        p_vkBindImageMemory(d, g_hud.img.image, g_hud.img.memory, 0) != VK_SUCCESS) {
-        p_vkDestroyImage(d, g_hud.img.image, nullptr);
-        if (g_hud.img.memory) p_vkFreeMemory(d, g_hud.img.memory, nullptr);
-        g_hud.img = {};
-        g_hud.img_failed = true;
-        return false;
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyImage(d, g_hud.img.image, nullptr); g_hud.img = {}; g_hud.img_failed = true; return false;
+        }
+        if (p_vkAllocateMemory(d, &ai, nullptr, &g_hud.img.memory) != VK_SUCCESS) {
+            p_vkDestroyImage(d, g_hud.img.image, nullptr); g_hud.img = {}; g_hud.img_failed = true; return false;
+        }
+        if (p_vkBindImageMemory(d, g_hud.img.image, g_hud.img.memory, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(d, g_hud.img.memory, nullptr); p_vkDestroyImage(d, g_hud.img.image, nullptr);
+            g_hud.img = {}; g_hud.img_failed = true; return false;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (p_vkAllocateMemory(d, &ai, nullptr, &g_hud.img.memory) != VK_SUCCESS ||
+            p_vkBindImageMemory(d, g_hud.img.image, g_hud.img.memory, 0) != VK_SUCCESS) {
+            p_vkDestroyImage(d, g_hud.img.image, nullptr);
+            if (g_hud.img.memory) p_vkFreeMemory(d, g_hud.img.memory, nullptr);
+            g_hud.img = {};
+            g_hud.img_failed = true;
+            return false;
+        }
     }
     VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     vi.image = g_hud.img.image;
@@ -1112,9 +1127,23 @@ GpuImage* present_pass_test_target() {
     VkMemoryRequirements req{};
     p_vkGetImageMemoryRequirements(d, img.image, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    ai.allocationSize = req.size, ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    p_vkAllocateMemory(d, &ai, nullptr, &img.memory);
-    p_vkBindImageMemory(d, img.image, img.memory, 0);
+    ai.allocationSize = req.size;
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyImage(d, img.image, nullptr); img = {}; return nullptr;
+        }
+        if (p_vkAllocateMemory(d, &ai, nullptr, &img.memory) != VK_SUCCESS) {
+            p_vkDestroyImage(d, img.image, nullptr); img = {}; return nullptr;
+        }
+        if (p_vkBindImageMemory(d, img.image, img.memory, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(d, img.memory, nullptr); p_vkDestroyImage(d, img.image, nullptr); img = {}; return nullptr;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        p_vkAllocateMemory(d, &ai, nullptr, &img.memory);
+        p_vkBindImageMemory(d, img.image, img.memory, 0);
+    }
     img.format = VK_FORMAT_R8G8B8A8_UNORM, img.width = w, img.height = h;
     VkSurfaceTransformFlagBitsKHR t = deg == 90    ? VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR
                                       : deg == 180 ? VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR
