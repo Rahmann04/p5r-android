@@ -937,6 +937,13 @@ public class Launcher extends Activity {
                 "Short pulse when pressing virtual buttons or D-pad directions",
                 new String[] {"0", "1", "2"}, new String[] {"NO", "SUAVE", "FUERTE"},
                 new String[] {"OFF", "LIGHT", "STRONG"}, 0, false));
+        options.add(new Option(TAB_CONTROLS, "NX_VIBRATION",
+                "Vibración del juego", "Game Vibration",
+                "Intensidad de la vibración del juego (HD Rumble) en el teléfono o mando",
+                "In-game HD Rumble vibration strength on phone motor or controller",
+                new String[] {"0", "50", "100"},
+                new String[] {"NO", "50%", "100%"},
+                new String[] {"OFF", "50%", "100%"}, 0, false));
         options.add(new Option(TAB_CONTROLS, "NX_STICK_SENSITIVITY",
                 "Sensibilidad palanca táctil", "Touch Stick Sensitivity",
                 "Velocidad de respuesta del stick izquierdo táctil",
@@ -3059,6 +3066,7 @@ public class Launcher extends Activity {
             if ("NX_PUSH_DESCRIPTORS".equals(o.key) && v == null) v = "auto";
             if ("NX_STICK_SMOOTH".equals(o.key) && v == null) v = "1";
             if ("NX_TOUCH_HAPTICS".equals(o.key) && v == null) v = "0";
+            if ("NX_VIBRATION".equals(o.key) && v == null) v = "0";
             if ("NX_FPS_MODE".equals(o.key) && v == null && "1".equals(config.get("NX_SHOW_FPS"))) {
                 v = "simple";
             }

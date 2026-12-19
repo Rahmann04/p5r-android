@@ -207,12 +207,15 @@ void MemoryPoolFinalize(CPU& c) {
         return false;
 #endif
     }();
-    uint64_t rel_mem = 0, rel_sz = 0;
+    uint64_t rel_mem = 0, rel_sz = 0, pool_mem = 0, pool_sz = 0;
     if (auto* p = get<MemoryPool>(c.x[0])) {
+        pool_mem = p->memory, pool_sz = p->size;
         if (release_gpu_pools && (p->flags & 0x7u) == 1u && p->memory && p->size >= (64ull << 20))
             rel_mem = p->memory, rel_sz = p->size;
         pool_unregister(p), command_memory_released(p->gpu, p->size);
     }
+    if (pool_mem && pool_sz)
+        frame_cancel_late_write_backs(reinterpret_cast<const uint8_t*>(pool_mem), pool_sz);
     destroy(c.x[0]);
     if (rel_mem && rel_sz) plat::release_pages(rel_mem, rel_sz);
 }
@@ -319,6 +322,8 @@ void BufferInitialize(CPU& c) {  // NVNboolean (NVNbuffer*, const NVNbufferBuild
         b.memory = pool_host(*p, b.offset);
         b.gpu = p->gpu + b.offset;
     }
+    if (b.memory && b.size)
+        frame_cancel_late_write_backs(reinterpret_cast<const uint8_t*>(b.memory), b.size);
     c.x[0] = 1;
 }
 
