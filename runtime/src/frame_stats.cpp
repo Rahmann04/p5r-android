@@ -161,17 +161,33 @@ int affinity_mode() {
 }
 
 void place(int role) {
-    set_thread_priority(role == 0 ? -19 : -4);
     const Cpus& c = cpus();
     int mode = affinity_mode();
-    if (!mode || c.clusters < 2) return;
     const bool profile_active = nx::device_profile::is_active();
     uint64_t allowed_mask = 0;
     if (profile_active) {
         nx::device_profile::CpuTopology topology{};
         if (!nx::device_profile::query_cpu_topology(topology) || !topology.valid) return;
         allowed_mask = topology.allowed_mask;
+
+        // When Android reports elevated thermal pressure, release the profile's
+        // hard cluster pinning and let the system scheduler choose among the
+        // app's effective CPUs. Restore normal role priorities when headroom recovers.
+        const float headroom = thermal_headroom();
+        if (headroom >= 0.85f) {
+            cpu_set_t allowed;
+            CPU_ZERO(&allowed);
+            for (size_t cpu = 0; cpu < c.cluster.size() && cpu < CPU_SETSIZE &&
+                                 cpu < nx::device_profile::kMaxCpuIds; ++cpu) {
+                if (allowed_mask & (uint64_t{1} << cpu)) CPU_SET(int(cpu), &allowed);
+            }
+            if (CPU_COUNT(&allowed) > 0) sched_setaffinity(0, sizeof allowed, &allowed);
+            set_thread_priority(role == 0 ? -4 : -2);
+            return;
+        }
     }
+    set_thread_priority(role == 0 ? -19 : -4);
+    if (!mode || c.clusters < 2) return;
     cpu_set_t set;
     CPU_ZERO(&set);
     int top = c.clusters - 1;

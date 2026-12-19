@@ -19,7 +19,13 @@ bool get_rendering_policy(RenderingPolicy& out) {
     value.prefer_native_astc = caps.astc_ldr;
     value.allow_gpu_bc_decode = caps.compute_queue;
     value.allow_dynamic_state = caps.dynamic_state && !caps.mali_legacy_driver;
-    value.allow_dynamic_resolution = true; // NX_DRS/config remains the user's opt-in.
+    value.allow_dynamic_resolution = true;
+    // The legacy Mali driver on this matched device is heavily GPU-bound in P5R.
+    // Enable 3D-only DRS by default for this profile, while explicit NX_DRS=0
+    // or a user setting still disables it. Start one tier below native to avoid
+    // the severe first-scene overload seen in the device log.
+    value.enable_dynamic_resolution_by_default = caps.mali_legacy_driver;
+    value.dynamic_resolution_initial_tier = caps.mali_legacy_driver ? 1u : 0u;
     value.allow_async_pipeline_compile = true;
 
     // Use a conservative worker budget if topology data is unavailable.

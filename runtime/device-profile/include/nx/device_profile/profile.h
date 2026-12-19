@@ -82,6 +82,8 @@ struct RenderingPolicy {
     bool allow_gpu_bc_decode = false;
     bool allow_dynamic_state = false;
     bool allow_dynamic_resolution = false;
+    bool enable_dynamic_resolution_by_default = false;
+    uint32_t dynamic_resolution_initial_tier = 0;
     bool allow_async_pipeline_compile = false;
     uint32_t pipeline_worker_count = 0;
     uint32_t prewarm_scan_limit = 0;

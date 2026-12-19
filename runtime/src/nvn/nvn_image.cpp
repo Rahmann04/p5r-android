@@ -231,23 +231,33 @@ const Low3dConfig& low_3d_cfg() {
         else if (plat::setting("NX_HANDHELD") == "0") handheld = false;
 
         bool want_drs = false;
+        bool drs_explicit = false;
         if (const char* de = std::getenv("NX_DRS"); de && de[0]) {
+            drs_explicit = true;
             want_drs = (de[0] != '0');
         } else {
-            want_drs = (plat::setting("NX_DRS") == "1");
+            const std::string setting = plat::setting("NX_DRS");
+            drs_explicit = !setting.empty();
+            want_drs = setting == "1";
         }
+        uint32_t initial_tier = 0;
         if (nx::device_profile::is_active()) {
             nx::device_profile::RenderingPolicy policy{};
-            want_drs = want_drs &&
-                       nx::device_profile::get_rendering_policy(policy) &&
-                       policy.allow_dynamic_resolution;
+            if (nx::device_profile::get_rendering_policy(policy) && policy.allow_dynamic_resolution) {
+                if (!drs_explicit) want_drs = policy.enable_dynamic_resolution_by_default;
+                initial_tier = std::min<uint32_t>(policy.dynamic_resolution_initial_tier, kDrsTiers - 1);
+            } else {
+                want_drs = false;
+            }
         }
         if (handheld && want_drs) {
-            g_low_3d_num.store(kDrsScaleTiers[0].num, std::memory_order_relaxed);
-            g_low_3d_den.store(kDrsScaleTiers[0].den, std::memory_order_relaxed);
+            g_drs_tier.store(initial_tier, std::memory_order_relaxed);
+            g_low_3d_num.store(kDrsScaleTiers[initial_tier].num, std::memory_order_relaxed);
+            g_low_3d_den.store(kDrsScaleTiers[initial_tier].den, std::memory_order_relaxed);
             out.enabled = true;
             out.drs = true;
-            log("nvn: 3D DRS enabled (tiers: 100%%/90%%/83%%/75%%, target %d fps, HUD native)", out.target_fps);
+            log("nvn: 3D DRS enabled (tiers: 100%%/90%%/83%%/75%%, initial %u%%, target %d fps, HUD native)",
+                kDrsScaleTiers[initial_tier].pct, out.target_fps);
         }
         return out;
     }();
