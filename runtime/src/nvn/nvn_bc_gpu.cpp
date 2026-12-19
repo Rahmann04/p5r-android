@@ -105,9 +105,30 @@ bool ensure_init() {
     p_vkGetBufferMemoryRequirements(d, g_scratch_buf, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (p_vkAllocateMemory(d, &ai, nullptr, &g_scratch_mem) != VK_SUCCESS) return false;
-    if (p_vkBindBufferMemory(d, g_scratch_buf, g_scratch_mem, 0) != VK_SUCCESS) return false;
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyBuffer(d, g_scratch_buf, nullptr);
+            g_scratch_buf = VK_NULL_HANDLE;
+            return false;
+        }
+        if (p_vkAllocateMemory(d, &ai, nullptr, &g_scratch_mem) != VK_SUCCESS) {
+            p_vkDestroyBuffer(d, g_scratch_buf, nullptr);
+            g_scratch_buf = VK_NULL_HANDLE;
+            return false;
+        }
+        if (p_vkBindBufferMemory(d, g_scratch_buf, g_scratch_mem, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(d, g_scratch_mem, nullptr);
+            p_vkDestroyBuffer(d, g_scratch_buf, nullptr);
+            g_scratch_mem = VK_NULL_HANDLE;
+            g_scratch_buf = VK_NULL_HANDLE;
+            return false;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (p_vkAllocateMemory(d, &ai, nullptr, &g_scratch_mem) != VK_SUCCESS) return false;
+        if (p_vkBindBufferMemory(d, g_scratch_buf, g_scratch_mem, 0) != VK_SUCCESS) return false;
+    }
 
     VkDescriptorSetLayoutBinding bindings[2]{};
     for (uint32_t k = 0; k < 2; k++) {

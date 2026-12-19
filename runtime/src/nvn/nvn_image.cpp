@@ -433,9 +433,32 @@ std::shared_ptr<GpuImage> create_gpu_image_for_texture(const Texture& t, uint64_
     p_vkGetImageMemoryRequirements(vk_device(), img->image, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (!check(p_vkAllocateMemory(vk_device(), &ai, nullptr, &img->memory), "vkAllocateMemory")) return nullptr;
-    p_vkBindImageMemory(vk_device(), img->image, img->memory, 0);
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyImage(vk_device(), img->image, nullptr);
+            img->image = VK_NULL_HANDLE;
+            log("nvn/vk: profile texture has no compatible memory type (%ux%u, format %#x)",
+                img->width, img->height, int(img->format));
+            return nullptr;
+        }
+        if (!check(p_vkAllocateMemory(vk_device(), &ai, nullptr, &img->memory), "vkAllocateMemory")) {
+            p_vkDestroyImage(vk_device(), img->image, nullptr);
+            img->image = VK_NULL_HANDLE;
+            return nullptr;
+        }
+        if (!check(p_vkBindImageMemory(vk_device(), img->image, img->memory, 0), "vkBindImageMemory")) {
+            p_vkFreeMemory(vk_device(), img->memory, nullptr);
+            p_vkDestroyImage(vk_device(), img->image, nullptr);
+            img->memory = VK_NULL_HANDLE;
+            img->image = VK_NULL_HANDLE;
+            return nullptr;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (!check(p_vkAllocateMemory(vk_device(), &ai, nullptr, &img->memory), "vkAllocateMemory")) return nullptr;
+        p_vkBindImageMemory(vk_device(), img->image, img->memory, 0);
+    }
     img->alloc_bytes = req.size;
     img->created_ns = plat::monotonic_ns();
     image_vram_account(int64_t(req.size), 1);

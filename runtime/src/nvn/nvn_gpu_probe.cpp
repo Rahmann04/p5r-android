@@ -11,6 +11,7 @@
 #include <cstdlib>
 
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 
 namespace nx::nvn {
 
@@ -43,10 +44,27 @@ VkBuffer make_buffer(uint64_t size) {
     p_vkGetBufferMemoryRequirements(vk_device(), b, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     VkDeviceMemory m = VK_NULL_HANDLE;
-    if (p_vkAllocateMemory(vk_device(), &ai, nullptr, &m) != VK_SUCCESS) return VK_NULL_HANDLE;
-    p_vkBindBufferMemory(vk_device(), b, m, 0);
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyBuffer(vk_device(), b, nullptr);
+            return VK_NULL_HANDLE;
+        }
+        if (p_vkAllocateMemory(vk_device(), &ai, nullptr, &m) != VK_SUCCESS) {
+            p_vkDestroyBuffer(vk_device(), b, nullptr);
+            return VK_NULL_HANDLE;
+        }
+        if (p_vkBindBufferMemory(vk_device(), b, m, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(vk_device(), m, nullptr);
+            p_vkDestroyBuffer(vk_device(), b, nullptr);
+            return VK_NULL_HANDLE;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (p_vkAllocateMemory(vk_device(), &ai, nullptr, &m) != VK_SUCCESS) return VK_NULL_HANDLE;
+        p_vkBindBufferMemory(vk_device(), b, m, 0);
+    }
     return b;
 }
 

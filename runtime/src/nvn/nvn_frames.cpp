@@ -49,6 +49,7 @@
 
 #include "nvn_flat_map.h"
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 #include "platform.h"
 
 namespace nx::nvn {
@@ -229,7 +230,14 @@ StagingEntry alloc_or_reuse_staging(uint64_t want_size, VkBufferUsageFlags usage
     p_vkGetBufferMemoryRequirements(d, buf, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = upload_memory_type(req.memoryTypeBits);
+    if (nx::device_profile::is_active()) {
+        if (!try_upload_memory_type(req.memoryTypeBits, ai.memoryTypeIndex)) {
+            p_vkDestroyBuffer(d, buf, nullptr);
+            return {};
+        }
+    } else {
+        ai.memoryTypeIndex = upload_memory_type(req.memoryTypeBits);
+    }
     VkDeviceMemory mem = VK_NULL_HANDLE;
     void* p = nullptr;
     if (p_vkAllocateMemory(d, &ai, nullptr, &mem) != VK_SUCCESS || p_vkBindBufferMemory(d, buf, mem, 0) ||
