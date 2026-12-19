@@ -454,7 +454,7 @@ static void thread_main(void* p) {
             if (e && e[0]) return e[0] != '0';
             return plat::is_low_big_core_soc();
         }();
-        if (worker_little || t->core >= 2 || t->prio >= 44)
+        if (worker_little || (t->id != 0x50 && (t->core >= 2 || t->prio >= 44)))
             plat::pin_current_thread_to_little_cores(name);
         else
             plat::reset_current_thread_affinity(name);
