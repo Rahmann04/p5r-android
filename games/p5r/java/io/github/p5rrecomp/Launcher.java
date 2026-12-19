@@ -3636,10 +3636,12 @@ public class Launcher extends Activity {
         if (json == null || json.isEmpty()) return null;
         try {
             String val = new org.json.JSONObject(json).optString(key, "").trim();
-            return val.isEmpty() ? null : val;
-        } catch (Exception ignored) {
-            return null;
-        }
+            if (!val.isEmpty()) return val;
+        } catch (Exception ignored) {}
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\\"" + java.util.regex.Pattern.quote(key) + "\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                .matcher(json);
+        return m.find() ? m.group(1).trim() : null;
     }
 
     String activeDriverLabel() {
