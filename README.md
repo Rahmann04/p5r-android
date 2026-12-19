@@ -157,4 +157,4 @@ imagen** puedes crear un acceso directo con la imagen que quieras. No se proporc
 - Like the upstream project, this port was written with a lot of AI assistance (Anthropic's Claude), directed and
   tested by a human.
 
-MIT License, see [LICENSE](LICENSE).
+GNU General Public License v3.0 (GPL-3.0-only), see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
