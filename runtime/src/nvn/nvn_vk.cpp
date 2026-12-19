@@ -1027,6 +1027,7 @@ void gpu_submit(const std::vector<std::shared_ptr<CmdList>>& lists, std::shared_
         free_retired_images(UINT64_MAX);
         p_vkResetDescriptorPool(g_device, g_descriptors, 0);
         g_upload_used = 0;
+        replay::written_reset();
     } else if (pipelined()) {  // what the retired submits were the last to use (they free nothing themselves)
         free_retired_images(frame_completed());
     }
