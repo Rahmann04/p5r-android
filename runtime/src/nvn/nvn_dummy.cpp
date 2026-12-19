@@ -3,7 +3,9 @@
 #include <cstdlib>
 #include <map>
 
+#include <nx/device_profile/profile.h>
 #include "nvn_pipeline.h"
+#include "nvn_vk.h"
 
 namespace nx::nvn {
 
@@ -35,14 +37,28 @@ VkImageView dummy_view(VkCommandBuffer cb, const ImageShape& shape) {
     ci.arrayLayers = cube ? 6 : 1;
     ci.samples = VK_SAMPLE_COUNT_1_BIT;
     ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    p_vkCreateImage(vk_device(), &ci, nullptr, &d.image);
+    if (p_vkCreateImage(vk_device(), &ci, nullptr, &d.image) != VK_SUCCESS) {
+        if (nx::device_profile::is_active()) { dummies().erase(type); return VK_NULL_HANDLE; }
+    }
     VkMemoryRequirements req{};
     p_vkGetImageMemoryRequirements(vk_device(), d.image, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    p_vkAllocateMemory(vk_device(), &ai, nullptr, &d.memory);
-    p_vkBindImageMemory(vk_device(), d.image, d.memory, 0);
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) ||
+            p_vkAllocateMemory(vk_device(), &ai, nullptr, &d.memory) != VK_SUCCESS ||
+            p_vkBindImageMemory(vk_device(), d.image, d.memory, 0) != VK_SUCCESS) {
+            if (d.memory) p_vkFreeMemory(vk_device(), d.memory, nullptr);
+            p_vkDestroyImage(vk_device(), d.image, nullptr);
+            dummies().erase(type);
+            log("nvn/vk: profile dummy image allocation failed (type %d)", int(type));
+            return VK_NULL_HANDLE;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        p_vkAllocateMemory(vk_device(), &ai, nullptr, &d.memory);
+        p_vkBindImageMemory(vk_device(), d.image, d.memory, 0);
+    }
     d.format = ci.format;
     d.aspect = shape.depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     d.layers = ci.arrayLayers;
@@ -51,7 +67,13 @@ VkImageView dummy_view(VkCommandBuffer cb, const ImageShape& shape) {
     vi.viewType = type;
     vi.format = ci.format;
     vi.subresourceRange = {d.aspect, 0, 1, 0, ci.arrayLayers};
-    p_vkCreateImageView(vk_device(), &vi, nullptr, &d.view);
+    if (p_vkCreateImageView(vk_device(), &vi, nullptr, &d.view) != VK_SUCCESS && nx::device_profile::is_active()) {
+        p_vkFreeMemory(vk_device(), d.memory, nullptr);
+        p_vkDestroyImage(vk_device(), d.image, nullptr);
+        dummies().erase(type);
+        log("nvn/vk: profile dummy image view creation failed (type %d)", int(type));
+        return VK_NULL_HANDLE;
+    }
     transition(cb, d, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkImageSubresourceRange r{d.aspect, 0, 1, 0, ci.arrayLayers};
     if (shape.depth) {

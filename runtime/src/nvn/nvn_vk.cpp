@@ -82,7 +82,7 @@ VkBuffer g_upload = VK_NULL_HANDLE;
 VkDeviceMemory g_upload_memory = VK_NULL_HANDLE;
 uint8_t* g_upload_ptr = nullptr;
 uint64_t g_upload_size = 0, g_upload_used = 0;
-void make_upload_buffer(uint64_t size);
+bool make_upload_buffer(uint64_t size);
 
 // Commands the Hades bridge intercepts are not in the generated table: ours are loaded here.
 PFN_vkEnumerateInstanceExtensionProperties p_enum_instance_ext = nullptr;
@@ -627,7 +627,10 @@ bool init() {
         if (const char* e = std::getenv("NX_UPLOAD_RING_MB"))  // config.txt; 16..1024
             if (long v = std::atol(e); v >= 16 && v <= 1024) ring_mb = uint64_t(v);
         log("nvn/vk: upload ring %llu MB", (unsigned long long)ring_mb);
-        make_upload_buffer(ring_mb << 20);
+        if (!make_upload_buffer(ring_mb << 20)) {
+            log("nvn/vk: failed to initialize the upload ring");
+            return false;
+        }
     }
     if (async_gpu())
         frame_init(g_pool, g_family, g_upload, g_upload_ptr, g_upload_size);  // the upload buffer: the slots' ring
@@ -827,6 +830,17 @@ uint32_t memory_type(uint32_t bits, VkMemoryPropertyFlags want) {
     return 0;
 }
 
+bool try_memory_type(uint32_t bits, VkMemoryPropertyFlags want, uint32_t& out) {
+    // Vulkan guarantees memoryTypeCount <= 32, matching the width of memoryTypeBits.
+    for (uint32_t k = 0; k < g_memory.memoryTypeCount; ++k) {
+        if ((bits & (uint32_t{1} << k)) == 0) continue;
+        if ((g_memory.memoryTypes[k].propertyFlags & want) != want) continue;
+        out = k;
+        return true;
+    }
+    return false;
+}
+
 Upload upload_alloc(uint64_t size, uint64_t align) {
     if (async_gpu()) return frame_upload_alloc(size, align);
     uint64_t at = (g_upload_used + align - 1) & ~(align - 1);
@@ -889,10 +903,48 @@ VkDescriptorPool make_ssbo_descriptor_pool() {
 
 namespace {
 
-void make_upload_buffer(uint64_t size) {
+bool make_upload_buffer(uint64_t size) {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
     bi.usage = kUploadUsage;
+    if (nx::device_profile::is_active()) {
+        if (p_vkCreateBuffer(g_device, &bi, nullptr, &g_upload) != VK_SUCCESS) return false;
+        VkMemoryRequirements req{};
+        p_vkGetBufferMemoryRequirements(g_device, g_upload, &req);
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = req.size;
+        if (!try_upload_memory_type(req.memoryTypeBits, ai.memoryTypeIndex)) {
+            log("nvn/vk: profile upload ring has no compatible host-visible coherent memory type");
+            p_vkDestroyBuffer(g_device, g_upload, nullptr);
+            g_upload = VK_NULL_HANDLE;
+            return false;
+        }
+        if (p_vkAllocateMemory(g_device, &ai, nullptr, &g_upload_memory) != VK_SUCCESS) {
+            p_vkDestroyBuffer(g_device, g_upload, nullptr);
+            g_upload = VK_NULL_HANDLE;
+            return false;
+        }
+        if (p_vkBindBufferMemory(g_device, g_upload, g_upload_memory, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(g_device, g_upload_memory, nullptr);
+            p_vkDestroyBuffer(g_device, g_upload, nullptr);
+            g_upload_memory = VK_NULL_HANDLE;
+            g_upload = VK_NULL_HANDLE;
+            return false;
+        }
+        void* mapped = nullptr;
+        if (p_vkMapMemory(g_device, g_upload_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped) {
+            p_vkFreeMemory(g_device, g_upload_memory, nullptr);
+            p_vkDestroyBuffer(g_device, g_upload, nullptr);
+            g_upload_memory = VK_NULL_HANDLE;
+            g_upload = VK_NULL_HANDLE;
+            return false;
+        }
+        g_upload_ptr = static_cast<uint8_t*>(mapped);
+        g_upload_size = size;
+        return true;
+    }
+
+    // Keep the existing generic-device path unchanged.
     p_vkCreateBuffer(g_device, &bi, nullptr, &g_upload);
     VkMemoryRequirements req{};
     p_vkGetBufferMemoryRequirements(g_device, g_upload, &req);
@@ -901,10 +953,11 @@ void make_upload_buffer(uint64_t size) {
     ai.memoryTypeIndex = upload_memory_type(req.memoryTypeBits);  // nvn_caps.cpp (NX_RING_CACHED)
     p_vkAllocateMemory(g_device, &ai, nullptr, &g_upload_memory);
     p_vkBindBufferMemory(g_device, g_upload, g_upload_memory, 0);
-    void* p = nullptr;
-    p_vkMapMemory(g_device, g_upload_memory, 0, VK_WHOLE_SIZE, 0, &p);
-    g_upload_ptr = static_cast<uint8_t*>(p);
+    void* mapped = nullptr;
+    p_vkMapMemory(g_device, g_upload_memory, 0, VK_WHOLE_SIZE, 0, &mapped);
+    g_upload_ptr = static_cast<uint8_t*>(mapped);
     g_upload_size = size;
+    return true;
 }
 
 bool g_cb_replay = false;  // synchronous: what g_cb holds (NX_GPU_PROFILE=3 counts presents apart)

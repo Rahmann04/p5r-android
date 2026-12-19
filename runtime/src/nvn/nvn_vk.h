@@ -172,6 +172,9 @@ const VideoImportCaps& video_import_caps();
 // nvn_gpu_pick.cpp: logs every device and returns the one NX_GPU asks for (default: the first discrete GPU).
 VkPhysicalDevice pick_physical_device(const std::vector<VkPhysicalDevice>& devices);
 uint32_t memory_type(uint32_t bits, VkMemoryPropertyFlags want);
+// Profile-only checked selectors. They never substitute an incompatible memory type.
+bool try_memory_type(uint32_t bits, VkMemoryPropertyFlags want, uint32_t& out);
+bool try_upload_memory_type(uint32_t bits, uint32_t& out);
 
 // The image behind an NVN texture (guest NVNtexture*), made on first use.
 GpuImage* image_of(uint64_t texture);

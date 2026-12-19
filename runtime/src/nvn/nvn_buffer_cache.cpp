@@ -22,6 +22,7 @@
 #include <nx/device_profile/profile.h>
 
 #include "nvn_draw_state.h"
+#include "nvn_vk.h"
 #include "platform.h"
 
 namespace nx::nvn {
@@ -282,7 +283,16 @@ bool add_block() {
     p_vkGetBufferMemoryRequirements(d, b.buffer, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = upload_memory_type(req.memoryTypeBits);  // as the upload ring
+    if (nx::device_profile::is_active()) {
+        if (!try_upload_memory_type(req.memoryTypeBits, ai.memoryTypeIndex)) {
+            p_vkDestroyBuffer(d, b.buffer, nullptr);
+            log("nvn: profile buffer cache: no compatible host-visible coherent memory type");
+            g_budget = g_blocks.size() * kBlock;
+            return false;
+        }
+    } else {
+        ai.memoryTypeIndex = upload_memory_type(req.memoryTypeBits);  // as the upload ring
+    }
     void* p = nullptr;
     if (p_vkAllocateMemory(d, &ai, nullptr, &b.memory) != VK_SUCCESS || p_vkBindBufferMemory(d, b.buffer, b.memory, 0) ||
         p_vkMapMemory(d, b.memory, 0, VK_WHOLE_SIZE, 0, &p) != VK_SUCCESS) {

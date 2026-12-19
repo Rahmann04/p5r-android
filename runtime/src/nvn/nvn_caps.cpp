@@ -1,6 +1,7 @@
 // What the device offers that the Android performance plan (docs/nvn/android-perf/PLAN.md, phase 0) decides on:
 // descriptor and pipeline extensions (R3, P1), dynamic state, present timing (P2), and the memory types (R5: is there
 // a host-cached one for reading compute results back). Logged once, when the device is made.
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -220,6 +221,33 @@ bool format_can_blend(VkFormat f) {
 // The upload ring takes ~11 MB of CPU writes per course frame (copies and zero padding). Host-visible coherent memory
 // is write-combined (uncached) on Adreno; NX_RING_CACHED=1 asks for a host-cached coherent type first, where the GPU
 // snoops the CPU's caches (PLAN.md R5).
+bool try_upload_memory_type(uint32_t bits, uint32_t& out) {
+    const VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    const char* e = std::getenv("NX_RING_CACHED");
+#if defined(__ANDROID__)
+    bool try_cached = !e || e[0] != '0';
+    if (!e && nx::device_profile::is_active()) {
+        nx::device_profile::MemoryPolicy policy{};
+        if (nx::device_profile::get_memory_policy(policy))
+            try_cached = policy.prefer_host_cached_upload;
+    }
+#else
+    bool try_cached = e && e[0] == '1';
+#endif
+    if (try_cached) {
+        VkPhysicalDeviceMemoryProperties mp{};
+        p_vkGetPhysicalDeviceMemoryProperties(vk_physical(), &mp);
+        const VkMemoryPropertyFlags cached = plain | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        for (uint32_t k = 0; k < mp.memoryTypeCount; ++k) {
+            if ((bits & (uint32_t{1} << k)) && (mp.memoryTypes[k].propertyFlags & cached) == cached) {
+                out = k;
+                return true;
+            }
+        }
+    }
+    return try_memory_type(bits, plain, out);
+}
+
 uint32_t upload_memory_type(uint32_t bits) {
     const VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     const char* e = std::getenv("NX_RING_CACHED");
