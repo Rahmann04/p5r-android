@@ -153,8 +153,9 @@ bool query_cpu_topology(CpuTopology& out) {
     out = {};
     if (!is_active()) return false;
 
-    // Topology is immutable for this process. Cache it because scheduling and
-    // shader-prewarm policy may query it repeatedly.
+    // Physical CPU classification (online IDs and cluster capacities) is cached for
+    // this process. The live online and effective-cpuset masks below are refreshed
+    // periodically to follow hotplug and Android scheduling changes.
     static const CpuTopology snapshot = [] {
         CpuTopology result{};
 #if defined(__ANDROID__)
