@@ -702,12 +702,12 @@ final class Lang {
                 "Game sudah dijalankan dalam proses aplikasi ini. Mulai ulang launcher untuk menerapkan perubahan driver.");
         putId("RESTART", "MULAI ULANG");
         putId("LATER", "NANTI");
-        putId("\\n\\nYour previous saves are in user/%s.",
-                "\\n\\nData simpanan sebelumnya berada di user/%s.");
-        putId("\\n\\nYour previous saves were backed up to user/%s.",
-                "\\n\\nData simpanan sebelumnya telah dicadangkan ke user/%s.");
-        putId("%s\\n\\nThe game already ran in this process. Restart the launcher to apply the new driver.",
-                "%s\\n\\nGame sudah dijalankan dalam proses aplikasi ini. Mulai ulang launcher untuk menerapkan driver baru.");
+        putId("\n\nYour previous saves are in user/%s.",
+                "\n\nData simpanan sebelumnya berada di user/%s.");
+        putId("\n\nYour previous saves were backed up to user/%s.",
+                "\n\nData simpanan sebelumnya telah dicadangkan ke user/%s.");
+        putId("%s\n\nThe game already ran in this process. Restart the launcher to apply the new driver.",
+                "%s\n\nGame sudah dijalankan dalam proses aplikasi ini. Mulai ulang launcher untuk menerapkan driver baru.");
         putId("Driver active: %s", "Driver aktif: %s");
 
     }
