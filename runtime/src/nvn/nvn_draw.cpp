@@ -998,6 +998,7 @@ uint32_t live_flags() {
 bool live_clears_why() { return live_flags() & kLiveClearsWhy; }
 
 bool exp_no_write_backs() {
+    if (!async_gpu()) return false;
     static const bool s_exp_no_wb_env = [] {
         const char* e = std::getenv("NX_EXP_NO_WB");
         return e && e[0] != '0';
