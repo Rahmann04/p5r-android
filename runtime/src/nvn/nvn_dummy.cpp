@@ -45,13 +45,26 @@ VkImageView dummy_view(VkCommandBuffer cb, const ImageShape& shape) {
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
     if (nx::device_profile::is_active()) {
-        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) ||
-            p_vkAllocateMemory(vk_device(), &ai, nullptr, &d.memory) != VK_SUCCESS ||
-            p_vkBindImageMemory(vk_device(), d.image, d.memory, 0) != VK_SUCCESS) {
-            if (d.memory) p_vkFreeMemory(vk_device(), d.memory, nullptr);
+        // Prefer device-local memory, but any memory type allowed by memoryTypeBits
+        // is valid for this small image when unified-memory drivers expose no local type.
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) {
+            p_vkDestroyImage(vk_device(), d.image, nullptr);
+            dummies().erase(type);
+            log("nvn/vk: profile dummy image has no compatible memory type (type %d)", int(type));
+            return VK_NULL_HANDLE;
+        }
+        if (p_vkAllocateMemory(vk_device(), &ai, nullptr, &d.memory) != VK_SUCCESS) {
             p_vkDestroyImage(vk_device(), d.image, nullptr);
             dummies().erase(type);
             log("nvn/vk: profile dummy image allocation failed (type %d)", int(type));
+            return VK_NULL_HANDLE;
+        }
+        if (p_vkBindImageMemory(vk_device(), d.image, d.memory, 0) != VK_SUCCESS) {
+            p_vkFreeMemory(vk_device(), d.memory, nullptr);
+            p_vkDestroyImage(vk_device(), d.image, nullptr);
+            dummies().erase(type);
+            log("nvn/vk: profile dummy image binding failed (type %d)", int(type));
             return VK_NULL_HANDLE;
         }
     } else {
