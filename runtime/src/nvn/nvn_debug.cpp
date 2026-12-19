@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 #include "platform.h"
 
 namespace nx::nvn {
@@ -65,19 +66,36 @@ bool make_scratch(Scratch& s, uint32_t w, uint32_t h) {
     p_vkGetImageMemoryRequirements(d, s.image, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (p_vkAllocateMemory(d, &ai, nullptr, &s.image_memory) != VK_SUCCESS) return false;
-    p_vkBindImageMemory(d, s.image, s.image_memory, 0);
+    if (nx::device_profile::is_active()) {
+        if (!try_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, ai.memoryTypeIndex) &&
+            !try_memory_type(req.memoryTypeBits, 0, ai.memoryTypeIndex)) { s.destroy(d); s = {}; return false; }
+        if (p_vkAllocateMemory(d, &ai, nullptr, &s.image_memory) != VK_SUCCESS) { s.destroy(d); s = {}; return false; }
+        if (p_vkBindImageMemory(d, s.image, s.image_memory, 0) != VK_SUCCESS) { s.destroy(d); s = {}; return false; }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (p_vkAllocateMemory(d, &ai, nullptr, &s.image_memory) != VK_SUCCESS) return false;
+        p_vkBindImageMemory(d, s.image, s.image_memory, 0);
+    }
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = uint64_t(w) * h * 4;
     bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    if (p_vkCreateBuffer(d, &bi, nullptr, &s.buffer) != VK_SUCCESS) return false;
+    if (p_vkCreateBuffer(d, &bi, nullptr, &s.buffer) != VK_SUCCESS) {
+        if (nx::device_profile::is_active()) { s.destroy(d); s = {}; }
+        return false;
+    }
     p_vkGetBufferMemoryRequirements(d, s.buffer, &req);
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex =
-        memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    if (p_vkAllocateMemory(d, &ai, nullptr, &s.buffer_memory) != VK_SUCCESS) return false;
-    p_vkBindBufferMemory(d, s.buffer, s.buffer_memory, 0);
+    if (nx::device_profile::is_active()) {
+        if (!try_upload_memory_type(req.memoryTypeBits, ai.memoryTypeIndex) ||
+            p_vkAllocateMemory(d, &ai, nullptr, &s.buffer_memory) != VK_SUCCESS ||
+            p_vkBindBufferMemory(d, s.buffer, s.buffer_memory, 0) != VK_SUCCESS) {
+            s.destroy(d); s = {}; return false;
+        }
+    } else {
+        ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (p_vkAllocateMemory(d, &ai, nullptr, &s.buffer_memory) != VK_SUCCESS) return false;
+        p_vkBindBufferMemory(d, s.buffer, s.buffer_memory, 0);
+    }
     return true;
 }
 
@@ -305,18 +323,29 @@ bool frame_dump_record(VkCommandBuffer cb, GpuImage& img) {
     if (g_readback.size < size) {
         if (g_readback.buffer) p_vkDestroyBuffer(d, g_readback.buffer, nullptr);
         if (g_readback.memory) p_vkFreeMemory(d, g_readback.memory, nullptr);
+        g_readback = {};
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.size = size;
         bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-        p_vkCreateBuffer(d, &bi, nullptr, &g_readback.buffer);
+        if (p_vkCreateBuffer(d, &bi, nullptr, &g_readback.buffer) != VK_SUCCESS) return false;
         VkMemoryRequirements req{};
         p_vkGetBufferMemoryRequirements(d, g_readback.buffer, &req);
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         ai.allocationSize = req.size;
-        ai.memoryTypeIndex =
-            memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        p_vkAllocateMemory(d, &ai, nullptr, &g_readback.memory);
-        p_vkBindBufferMemory(d, g_readback.buffer, g_readback.memory, 0);
+        if (nx::device_profile::is_active()) {
+            if (!try_upload_memory_type(req.memoryTypeBits, ai.memoryTypeIndex) ||
+                p_vkAllocateMemory(d, &ai, nullptr, &g_readback.memory) != VK_SUCCESS ||
+                p_vkBindBufferMemory(d, g_readback.buffer, g_readback.memory, 0) != VK_SUCCESS) {
+                if (g_readback.memory) p_vkFreeMemory(d, g_readback.memory, nullptr);
+                p_vkDestroyBuffer(d, g_readback.buffer, nullptr);
+                g_readback = {};
+                return false;
+            }
+        } else {
+            ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            p_vkAllocateMemory(d, &ai, nullptr, &g_readback.memory);
+            p_vkBindBufferMemory(d, g_readback.buffer, g_readback.memory, 0);
+        }
         g_readback.size = size;
     }
     VkBufferImageCopy r{};
