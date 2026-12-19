@@ -19,6 +19,7 @@ set_target_properties(nx_device_profile PROPERTIES POSITION_INDEPENDENT_CODE ON 
 if(ANDROID)
     target_compile_options(nx_device_profile PRIVATE
         -O3
+        -flto=thin
         -fno-semantic-interposition
         -march=armv8-a+crypto
         -fomit-frame-pointer
