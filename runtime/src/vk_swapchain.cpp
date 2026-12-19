@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <nx/game.h>
+#include <nx/device_profile/profile.h>
 
 #include "vk_bridge_shared.h"
 #include "vk_present.h"
@@ -76,6 +77,20 @@ uint32_t find_memory_type(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFl
     return 0;
 }
 
+// Profile-only checked selection. Keep the legacy generic fallback above unchanged.
+bool find_memory_type_checked(VkPhysicalDevice pd, uint32_t bits, VkMemoryPropertyFlags want, uint32_t& out) {
+    if (!pd || !bits) return false;
+    VkPhysicalDeviceMemoryProperties mp{};
+    p_vkGetPhysicalDeviceMemoryProperties(pd, &mp);
+    for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
+        if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) {
+            out = i;
+            return true;
+        }
+    }
+    return false;
+}
+
 void destroy_virtual(SwapchainInfo& s) {
     if (!s.virt) return;
     p_vkDeviceWaitIdle(s.device);
@@ -112,9 +127,20 @@ bool make_virtual(SwapchainInfo& s, const VkSwapchainCreateInfoKHR& ci) {
         p_vkGetImageMemoryRequirements(s.device, s.images[k], &mr);
         VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         mai.allocationSize = mr.size;
-        mai.memoryTypeIndex = find_memory_type(bridge::physical(), mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (p_vkAllocateMemory(s.device, &mai, nullptr, &s.memory[k]) != VK_SUCCESS) return false;
-        p_vkBindImageMemory(s.device, s.images[k], s.memory[k], 0);
+        if (nx::device_profile::is_active()) {
+            if (!find_memory_type_checked(bridge::physical(), mr.memoryTypeBits,
+                                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, mai.memoryTypeIndex) &&
+                !find_memory_type_checked(bridge::physical(), mr.memoryTypeBits, 0, mai.memoryTypeIndex))
+                return false;
+            if (p_vkAllocateMemory(s.device, &mai, nullptr, &s.memory[k]) != VK_SUCCESS ||
+                p_vkBindImageMemory(s.device, s.images[k], s.memory[k], 0) != VK_SUCCESS)
+                return false;
+        } else {
+            mai.memoryTypeIndex = find_memory_type(bridge::physical(), mr.memoryTypeBits,
+                                                   VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (p_vkAllocateMemory(s.device, &mai, nullptr, &s.memory[k]) != VK_SUCCESS) return false;
+            p_vkBindImageMemory(s.device, s.images[k], s.memory[k], 0);
+        }
     }
     make_copied_semaphores(s);
     return true;
@@ -323,17 +349,29 @@ void capture(VkQueue queue, VkPresentInfoKHR& pi, uint64_t frame, VkSemaphore& o
     VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bci.size = size;
     bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    VkBuffer buf;
-    p_vkCreateBuffer(dev, &bci, nullptr, &buf);
-    VkMemoryRequirements mr;
+    VkBuffer buf = VK_NULL_HANDLE;
+    if (p_vkCreateBuffer(dev, &bci, nullptr, &buf) != VK_SUCCESS) return;
+    VkMemoryRequirements mr{};
     p_vkGetBufferMemoryRequirements(dev, buf, &mr);
     VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     mai.allocationSize = mr.size;
-    mai.memoryTypeIndex = find_memory_type(bridge::physical(), mr.memoryTypeBits,
-                                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VkDeviceMemory mem;
-    p_vkAllocateMemory(dev, &mai, nullptr, &mem);
-    p_vkBindBufferMemory(dev, buf, mem, 0);
+    const VkMemoryPropertyFlags host_flags =
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    if (nx::device_profile::is_active()) {
+        if (!find_memory_type_checked(bridge::physical(), mr.memoryTypeBits, host_flags, mai.memoryTypeIndex)) {
+            p_vkDestroyBuffer(dev, buf, nullptr);
+            return;
+        }
+    } else {
+        mai.memoryTypeIndex = find_memory_type(bridge::physical(), mr.memoryTypeBits, host_flags);
+    }
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+    if (p_vkAllocateMemory(dev, &mai, nullptr, &mem) != VK_SUCCESS ||
+        p_vkBindBufferMemory(dev, buf, mem, 0) != VK_SUCCESS) {
+        if (mem) p_vkFreeMemory(dev, mem, nullptr);
+        p_vkDestroyBuffer(dev, buf, nullptr);
+        return;
+    }
 
     VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pci.queueFamilyIndex = qit->second.second;
