@@ -15,6 +15,7 @@
 
 #include "nvn_draw_state.h"
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 #include "platform.h"
 
 namespace nx::nvn {
@@ -234,6 +235,12 @@ const Low3dConfig& low_3d_cfg() {
             want_drs = (de[0] != '0');
         } else {
             want_drs = (plat::setting("NX_DRS") == "1");
+        }
+        if (nx::device_profile::is_active()) {
+            nx::device_profile::RenderingPolicy policy{};
+            want_drs = want_drs &&
+                       nx::device_profile::get_rendering_policy(policy) &&
+                       policy.allow_dynamic_resolution;
         }
         if (handheld && want_drs) {
             g_low_3d_num.store(kDrsScaleTiers[0].num, std::memory_order_relaxed);

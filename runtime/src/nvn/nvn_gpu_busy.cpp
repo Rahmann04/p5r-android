@@ -13,6 +13,7 @@
 
 #include "nvn_draw_state.h"
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 
 namespace nx::nvn {
 
@@ -321,13 +322,35 @@ void gpu_busy_log(uint64_t frames) {
         g_busy_ns = g_span_ns = g_present_ns = 0, g_parts = g_not_ready = 0;
         return;
     }
-    uint64_t clk = read_sysfs("/sys/class/kgsl/kgsl-3d0/gpuclk");
-    uint64_t busy_pct = read_sysfs("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage");
-    log("gpu busy: %.2f ms/frame (%.1f parts/frame, presents %.2f ms), span %.2f ms/frame, %llu not ready; clock %llu "
-        "MHz, busy %llu%%",
-        g_busy_ns / 1e6 / double(frames), double(g_parts) / double(frames), g_present_ns / 1e6 / double(frames),
-        g_span_ns / 1e6 / double(frames),
-        (unsigned long long)g_not_ready, (unsigned long long)(clk / 1000000), (unsigned long long)busy_pct);
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::GedSnapshot ged{};
+        const bool have_ged = nx::device_profile::read_ged_snapshot(ged);
+        char utilization[96]{};
+        if (ged.has_gpu_utilization_components) {
+            std::snprintf(utilization, sizeof(utilization), "load %u%%, block %u%%, idle %u%%",
+                          ged.gpu_loading_percent, ged.gpu_blocking_percent, ged.gpu_idle_percent);
+        } else {
+            std::snprintf(utilization, sizeof(utilization), "unparsed '%s'",
+                          ged.has_raw_gpu_utilization ? ged.raw_gpu_utilization : "unavailable");
+        }
+        log("gpu busy: %.2f ms/frame (%.1f parts/frame, presents %.2f ms), span %.2f ms/frame, %llu not ready; "
+            "GED current %s%u kHz, previous %s%u kHz, utilization %s",
+            g_busy_ns / 1e6 / double(frames), double(g_parts) / double(frames),
+            g_present_ns / 1e6 / double(frames), g_span_ns / 1e6 / double(frames),
+            (unsigned long long)g_not_ready,
+            ged.has_current_frequency ? "" : "n/a ", ged.current_frequency_khz,
+            ged.has_previous_frequency ? "" : "n/a ", ged.previous_frequency_khz, utilization);
+        (void)have_ged;
+    } else {
+        uint64_t clk = read_sysfs("/sys/class/kgsl/kgsl-3d0/gpuclk");
+        uint64_t busy_pct = read_sysfs("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage");
+        log("gpu busy: %.2f ms/frame (%.1f parts/frame, presents %.2f ms), span %.2f ms/frame, %llu not ready; clock %llu "
+            "MHz, busy %llu%%",
+            g_busy_ns / 1e6 / double(frames), double(g_parts) / double(frames),
+            g_present_ns / 1e6 / double(frames), g_span_ns / 1e6 / double(frames),
+            (unsigned long long)g_not_ready, (unsigned long long)(clk / 1000000),
+            (unsigned long long)busy_pct);
+    }
     if (!g_pass_gpu.empty()) {
         log("gpu pass-ms: %s", format_pass_stats(g_pass_gpu, double(frames), 12).c_str());
         g_pass_gpu.clear();

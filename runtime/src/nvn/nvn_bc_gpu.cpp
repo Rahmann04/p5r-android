@@ -11,11 +11,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #include "nvn_draw_state.h"
 #include "nvn_pipeline.h"
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 
 namespace nx::nvn {
 
@@ -47,6 +49,7 @@ VkPipeline g_bc7_astc_pipe = VK_NULL_HANDLE;
 VkBuffer g_scratch_buf = VK_NULL_HANDLE;
 VkDeviceMemory g_scratch_mem = VK_NULL_HANDLE;
 uint64_t g_min_ssbo_align = 256;
+std::mutex g_init_mutex;
 bool g_init_tried = false;
 bool g_init_ok = false;
 bool g_scratch_ever_copied = false;
@@ -78,6 +81,10 @@ bool bc_gpu_astc_enabled() {
 }
 
 bool ensure_init() {
+    // Texture uploads may reach the decoder from more than one worker. Serialize
+    // one-time Vulkan object creation so partially initialized handles are never
+    // observed by a concurrent caller.
+    std::lock_guard<std::mutex> init_lock(g_init_mutex);
     if (g_init_ok) return true;
     if (g_init_tried) return false;
     g_init_tried = true;
@@ -178,6 +185,13 @@ uint32_t bc_gpu_src_block_bytes(uint32_t nvn_format) {
 bool bc_gpu_can_decode(uint32_t nvn_format) {
     if (!bc_host_decode(nvn_format)) return false;
     if (bc_astc_transcode(nvn_format)) {
+        // The ASTC compute path is useful only when the selected Vulkan device
+        // actually supports ASTC LDR. Otherwise keep the established CPU fallback.
+        if (nx::device_profile::is_active()) {
+            nx::device_profile::RenderingPolicy policy{};
+            if (!nx::device_profile::get_rendering_policy(policy) || !policy.prefer_native_astc)
+                return false;
+        }
         if (nvn_format == 0x4d || nvn_format == 0x4e) return bc_gpu_bc7_enabled() && bc_gpu_astc_enabled();
         return bc_gpu_astc_enabled() &&
                (nvn_format == 0x41 || nvn_format == 0x45 || nvn_format == 0x42 || nvn_format == 0x46 ||
@@ -227,6 +241,11 @@ bool bc_gpu_blocks_all_opaque(uint32_t nvn_format, const uint8_t* blocks, uint64
 bool bc_gpu_decode_levels(VkCommandBuffer cb, uint32_t nvn_format, GpuImage& img, const Upload& src,
                           uint64_t total_raw_bytes, const BcGpuLevel* levels, uint32_t level_count) {
     if (!cb || !level_count || !total_raw_bytes || !src.buffer || (src.offset & 15ull) != 0) return false;
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::RenderingPolicy policy{};
+        if (!nx::device_profile::get_rendering_policy(policy) || !policy.allow_gpu_bc_decode)
+            return false;
+    }
     if (!bc_gpu_can_decode(nvn_format) || !ensure_init()) return false;
 
     const bool is_astc = bc_astc_transcode(nvn_format);

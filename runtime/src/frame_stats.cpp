@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "platform.h"
+#include <nx/device_profile/profile.h>
 
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <fcntl.h>
@@ -61,7 +62,7 @@ struct Cpus {
 };
 
 const Cpus& cpus() {
-    static const Cpus c = [] {
+    static const Cpus generic = [] {
         Cpus x;
         long n = sysconf(_SC_NPROCESSORS_CONF);
         std::vector<long> freq;
@@ -115,7 +116,39 @@ const Cpus& cpus() {
         log("threads: %ld CPUs, MHz/cluster: %s", n, desc.c_str());
         return x;
     }();
-    return c;
+
+    if (nx::device_profile::is_active()) {
+        static const Cpus profile = [] {
+            Cpus x;
+            nx::device_profile::CpuTopology topology{};
+            if (!nx::device_profile::query_cpu_topology(topology) || !topology.valid)
+                return x;
+            const long n = sysconf(_SC_NPROCESSORS_CONF);
+            if (n <= 0) return x;
+            x.cluster.assign(size_t(n), -1);
+            for (uint32_t cpu = 0; cpu < nx::device_profile::kMaxCpuIds &&
+                                   cpu < static_cast<uint32_t>(n); ++cpu) {
+                if (topology.online_mask & (uint64_t{1} << cpu))
+                    x.cluster[cpu] = topology.cluster_for_cpu[cpu];
+            }
+            x.clusters = int(topology.cluster_count);
+            std::string desc;
+            for (size_t cpu = 0; cpu < x.cluster.size(); ++cpu) {
+                if (cpu) desc += " ";
+                const uint64_t khz = cpu < nx::device_profile::kMaxCpuIds
+                    ? topology.max_frequency_khz[cpu] : 0;
+                desc += std::to_string(khz / 1000) + "/" + std::to_string(x.cluster[cpu]);
+            }
+            log("threads: Redmi profile topology: %u/%u allowed/online CPUs, %d clusters, MHz/cluster: %s",
+                topology.allowed_cpu_count, topology.topology_cpu_count, x.clusters, desc.c_str());
+            return x;
+        }();
+        // An active device profile must never fall back to the legacy topology
+        // guess: its CPU set may contain CPUs outside the app's effective cpuset.
+        // An invalid profile topology therefore means "do not pin".
+        return profile;
+    }
+    return generic;
 }
 
 int affinity_mode() {
@@ -132,18 +165,29 @@ void place(int role) {
     const Cpus& c = cpus();
     int mode = affinity_mode();
     if (!mode || c.clusters < 2) return;
+    const bool profile_active = nx::device_profile::is_active();
+    uint64_t allowed_mask = 0;
+    if (profile_active) {
+        nx::device_profile::CpuTopology topology{};
+        if (!nx::device_profile::query_cpu_topology(topology) || !topology.valid) return;
+        allowed_mask = topology.allowed_mask;
+    }
     cpu_set_t set;
     CPU_ZERO(&set);
     int top = c.clusters - 1;
     int top_count = 0;
     int last_top_cpu = -1;
-    for (size_t k = 0; k < c.cluster.size(); k++) {
+    for (size_t k = 0; k < c.cluster.size() && k < CPU_SETSIZE; k++) {
+        if (profile_active && (k >= nx::device_profile::kMaxCpuIds ||
+                               !(allowed_mask & (uint64_t{1} << k)))) continue;
         if (c.cluster[k] == top) {
             top_count++;
             last_top_cpu = int(k);
         }
     }
-    for (size_t k = 0; k < c.cluster.size(); k++) {
+    for (size_t k = 0; k < c.cluster.size() && k < CPU_SETSIZE; k++) {
+        if (profile_active && (k >= nx::device_profile::kMaxCpuIds ||
+                               !(allowed_mask & (uint64_t{1} << k)))) continue;
         int cl = c.cluster[k];
         bool in = false;
         if (mode == 2) {
@@ -156,18 +200,22 @@ void place(int role) {
             // On 2-cluster big.LITTLE SoCs (e.g. 6 Little + 2 Big cores), reserve the highest Big core
             // exclusively for role 0 (replay+present) and let role 1 (game main) run on the other Big core(s)
             // plus Little cores so game main never preempts replay+present on the dedicated Big core.
-            in = int(k) != last_top_cpu;
+            in = cl >= 0 && int(k) != last_top_cpu;
         } else {
             in = cl == top;
         }
         if (in) CPU_SET(int(k), &set);
     }
+    if (CPU_COUNT(&set) == 0) return;
     if (sched_setaffinity(0, sizeof set, &set) == 0) return;
     // The prime core paused (Android takes it offline when the phone is hot): every big core instead, not wherever
     // the scheduler left the thread (the little ones included).
     CPU_ZERO(&set);
-    for (size_t k = 0; k < c.cluster.size(); k++)
-        if (c.cluster[k] > 0) CPU_SET(int(k), &set);
+    for (size_t k = 0; k < c.cluster.size() && k < CPU_SETSIZE; k++)
+        if ((!profile_active || (k < nx::device_profile::kMaxCpuIds &&
+                                 (allowed_mask & (uint64_t{1} << k)))) && c.cluster[k] > 0)
+            CPU_SET(int(k), &set);
+    if (CPU_COUNT(&set) == 0) return;
     static uint64_t failed = 0;
     if (failed++ % 100 == 0)
         log("threads: sched_setaffinity to role %d's cores failed %llu times: all big cores instead", role,
@@ -240,12 +288,21 @@ void place_fast_cores() {
     const Cpus& c = cpus();
     int mode = affinity_mode();
     if (!mode || c.clusters < 2) return;
+    const bool profile_active = nx::device_profile::is_active();
+    uint64_t allowed_mask = 0;
+    if (profile_active) {
+        nx::device_profile::CpuTopology topology{};
+        if (!nx::device_profile::query_cpu_topology(topology) || !topology.valid) return;
+        allowed_mask = topology.allowed_mask;
+    }
     cpu_set_t set;
     CPU_ZERO(&set);
-    for (size_t k = 0; k < c.cluster.size(); k++) {
-        if (c.cluster[k] > 0) CPU_SET(int(k), &set);
+    for (size_t k = 0; k < c.cluster.size() && k < CPU_SETSIZE; k++) {
+        if ((!profile_active || (k < nx::device_profile::kMaxCpuIds &&
+                                 (allowed_mask & (uint64_t{1} << k)))) && c.cluster[k] > 0)
+            CPU_SET(int(k), &set);
     }
-    sched_setaffinity(0, sizeof set, &set);
+    if (CPU_COUNT(&set) > 0) sched_setaffinity(0, sizeof set, &set);
 #endif
 }
 

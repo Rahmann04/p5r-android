@@ -26,6 +26,7 @@
 #include "nvn_pipeline.h"
 #include "nvn_ultrawide.h"
 #include "platform.h"
+#include <nx/device_profile/profile.h>
 
 namespace nx::nvn {
 
@@ -601,6 +602,11 @@ Pool& pool() {
         unsigned hw = std::thread::hardware_concurrency();
         unsigned n = e ? unsigned(std::atoi(e))
                        : (is_powervr() ? 1u : is_mali() ? 2u : std::min(4u, hw > 2 ? std::max(2u, hw / 2) : 1u));
+        if (!e && nx::device_profile::is_active()) {
+            nx::device_profile::RenderingPolicy policy{};
+            if (nx::device_profile::get_rendering_policy(policy) && policy.valid)
+                n = policy.pipeline_worker_count;
+        }
         pl->threads = std::min(n, 8u);
         for (unsigned i = 0; i < pl->threads; i++)
             std::thread([pl] {
@@ -743,6 +749,11 @@ void refresh_async_pipelines_env() {
 #else
         0;
 #endif
+    if (!std::getenv("NX_ASYNC_PIPELINES") && nx::device_profile::is_active()) {
+        nx::device_profile::RenderingPolicy policy{};
+        if (nx::device_profile::get_rendering_policy(policy))
+            mode = policy.allow_async_pipeline_compile ? 2 : 0;
+    }
     if (const char* e = std::getenv("NX_ASYNC_PIPELINES")) {
         if (e[0] == '0') mode = 0;
         else if (e[0] == '1') mode = 1;
@@ -929,10 +940,28 @@ void pipeline_warm_step() {
     }
     const bool fast_scan = scan_budget > 0;
     const bool mali_pace = is_mali();
-    const size_t limit = mali_pace ? std::min<size_t>(recs.size(), 96)
-                                   : (fast_scan ? std::min<size_t>(scan_budget, 256) : std::min<size_t>(recs.size(), 64));
-    const size_t max_inflight = mali_pace ? 8 : (fast_scan ? 16 : 8);
-    const uint64_t kBudgetNs = mali_pace ? 800'000 : (fast_scan ? 1'500'000 : 750'000);
+    size_t limit = mali_pace ? std::min<size_t>(recs.size(), 96)
+                             : (fast_scan ? std::min<size_t>(scan_budget, 256) : std::min<size_t>(recs.size(), 64));
+    size_t max_inflight = mali_pace ? 8 : (fast_scan ? 16 : 8);
+    uint64_t kBudgetNs = mali_pace ? 800'000 : (fast_scan ? 1'500'000 : 750'000);
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::RenderingPolicy policy{};
+        if (nx::device_profile::get_rendering_policy(policy)) {
+            if (policy.prewarm_scan_limit) limit = std::min<size_t>(recs.size(), policy.prewarm_scan_limit);
+            if (policy.prewarm_inflight_limit) max_inflight = policy.prewarm_inflight_limit;
+            if (policy.prewarm_budget_ns) kBudgetNs = policy.prewarm_budget_ns;
+        }
+
+        // Thermal headroom is polled asynchronously by the existing Android
+        // Thermal HAL path. Under high reported pressure, defer optional shader
+        // prewarming; visible-frame compilation and rendering remain unchanged.
+        const float headroom = plat::thermal_headroom();
+        if (headroom >= 0.85f) {
+            limit = std::min<size_t>(limit, 16);
+            max_inflight = std::min<size_t>(max_inflight, 1);
+            kBudgetNs = std::min<uint64_t>(kBudgetNs, 200'000);
+        }
+    }
     const uint64_t t0 = plat::monotonic_ns();
     for (size_t scanned = 0; scanned < limit && g_prewarm_inflight < max_inflight && remaining > 0; scanned++) {
         if ((!done[cursor] || (scanned & 63) == 63) && plat::monotonic_ns() - t0 > kBudgetNs) break;

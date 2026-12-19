@@ -7,6 +7,7 @@
 #include <string>
 
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 
 namespace nx::nvn {
 
@@ -223,10 +224,14 @@ uint32_t upload_memory_type(uint32_t bits) {
     const VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     const char* e = std::getenv("NX_RING_CACHED");
 #if defined(__ANDROID__)
-    // Default to host-cached coherent memory on Android so the ~11 MB/frame upload ring writes
-    // stay in CPU L1/L2/L3 cache without stalling the shared LPDDR4X bus on mobile SoCs.
-    // Cleanly falls back to uncached memory if the Vulkan driver has no coherent cached type.
+    // Default to host-cached coherent memory on Android. A profile may confirm the
+    // preference, but an explicit NX_RING_CACHED setting always takes precedence.
     bool try_cached = !e || e[0] != '0';
+    if (!e && nx::device_profile::is_active()) {
+        nx::device_profile::MemoryPolicy policy{};
+        if (nx::device_profile::get_memory_policy(policy))
+            try_cached = policy.prefer_host_cached_upload;
+    }
 #else
     bool try_cached = e && e[0] == '1';
 #endif

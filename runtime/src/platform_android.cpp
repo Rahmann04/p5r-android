@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <nx/device_profile/profile.h>
 // Android host (NativeActivity): memory (mmap at fixed addresses), pthreads, the app's window (ANativeWindow),
 // game controllers + touch, AAudio, the Vulkan loader and android surface, a signal crash handler and
 // android_main. Game data lives in the app's external files dir (see docs/ANDROID.md):
@@ -176,7 +177,7 @@ struct CpuMasks {
 };
 
 const CpuMasks& get_cpu_masks() {
-    static const CpuMasks masks = [] {
+    static const CpuMasks generic_masks = [] {
         CpuMasks m{};
         m.num_cores = sysconf(_SC_NPROCESSORS_CONF);
         if (m.num_cores < 8) return m;
@@ -238,7 +239,49 @@ const CpuMasks& get_cpu_masks() {
         m.valid = true;
         return m;
     }();
-    return masks;
+
+    // The device profile is activated only after Vulkan selects the actual GPU. Build
+    // this cache lazily on the first post-activation request so early generic calls
+    // cannot permanently lock in the fallback topology.
+    if (nx::device_profile::is_active()) {
+        // Never fall back to the legacy 6+2 affinity guess for an active profile.
+        // If the effective cpuset is restricted or topology is incomplete, leave
+        // threads under Android's scheduler instead of requesting disallowed CPUs.
+        // Rebuild from the current effective cpuset. Android can move an app
+        // between cpusets while it runs, so a process-lifetime affinity mask
+        // would become stale after foreground/background transitions.
+        static thread_local CpuMasks profile_masks;
+        profile_masks = {};
+        profile_masks.num_cores = sysconf(_SC_NPROCESSORS_CONF);
+        nx::device_profile::CpuTopology topology{};
+        if (!nx::device_profile::query_cpu_topology(topology) ||
+            !topology.valid || topology.cluster_count < 2 || topology.allowed_cpu_count < 2)
+            return profile_masks;
+
+        const int top = int(topology.cluster_count) - 1;
+        int top_count = 0;
+        int last_top = -1;
+        for (uint32_t cpu = 0; cpu < nx::device_profile::kMaxCpuIds && cpu < CPU_SETSIZE; ++cpu) {
+            if (!(topology.allowed_mask & (uint64_t{1} << cpu))) continue;
+            const int cluster = topology.cluster_for_cpu[cpu];
+            if (cluster == top) {
+                CPU_SET(int(cpu), &profile_masks.big);
+                ++top_count;
+                last_top = int(cpu);
+            }
+            if (cluster == 0) CPU_SET(int(cpu), &profile_masks.little);
+        }
+        if (!CPU_COUNT(&profile_masks.big) || !CPU_COUNT(&profile_masks.little))
+            return profile_masks;
+        for (uint32_t cpu = 0; cpu < nx::device_profile::kMaxCpuIds && cpu < CPU_SETSIZE; ++cpu) {
+            if (!(topology.allowed_mask & (uint64_t{1} << cpu))) continue;
+            if (top_count >= 2 && int(cpu) == last_top) continue;
+            CPU_SET(int(cpu), &profile_masks.main_non_replay);
+        }
+        profile_masks.valid = CPU_COUNT(&profile_masks.main_non_replay) > 0;
+        return profile_masks;
+    }
+    return generic_masks;
 }
 }  // namespace
 
@@ -277,13 +320,25 @@ void pin_current_thread_to_little_cores(const char* thread_name) {
 }
 
 void reset_current_thread_affinity(const char* thread_name) {
-    long num_cores = sysconf(_SC_NPROCESSORS_CONF);
-    if (num_cores <= 0) return;
-
     cpu_set_t cpuset;
     CPU_ZERO(&cpuset);
-    for (int i = 0; i < num_cores; ++i) {
-        CPU_SET(i, &cpuset);
+
+    // A profile-managed thread may only be restored to CPUs allowed to the
+    // application. Resetting to every configured CPU can request CPUs outside
+    // its effective cpuset and silently fail on restricted Android builds.
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::CpuTopology topology{};
+        if (!nx::device_profile::query_cpu_topology(topology) || !topology.valid) return;
+        for (uint32_t cpu = 0; cpu < nx::device_profile::kMaxCpuIds && cpu < CPU_SETSIZE; ++cpu) {
+            if (topology.allowed_mask & (uint64_t{1} << cpu))
+                CPU_SET(int(cpu), &cpuset);
+        }
+        if (CPU_COUNT(&cpuset) == 0) return;
+    } else {
+        long num_cores = sysconf(_SC_NPROCESSORS_CONF);
+        if (num_cores <= 0) return;
+        for (int i = 0; i < num_cores && i < CPU_SETSIZE; ++i)
+            CPU_SET(i, &cpuset);
     }
 
     int rc = sched_setaffinity(0, sizeof(cpu_set_t), &cpuset);

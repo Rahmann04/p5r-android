@@ -21,7 +21,9 @@
 #include <vector>
 
 #include "nvn_vk.h"
+#include <nx/device_profile/profile.h>
 #include "platform.h"
+#include "device_profile_adapter.h"
 
 #include <nx/game.h>
 
@@ -163,6 +165,9 @@ bool init() {
     VkPhysicalDeviceProperties props{};
     p_vkGetPhysicalDeviceProperties(g_physical, &props);
     g_device_props = props;
+    if (nx::device_profile::integration::activate_for_vulkan(
+            props.deviceName, props.vendorID, props.deviceID, props.driverVersion, props.apiVersion))
+        log("nvn/vk: Redmi Pad 22081283G profile identity matched; collecting selected-device capabilities");
     if (is_xclipse()) log("nvn/vk: Samsung Xclipse GPU detected (forcing CPU BC texture decode and disabling EDS3 for compatibility)");
     if (is_mali()) log("nvn/vk: ARM Mali GPU detected");
     if (is_turnip()) log("nvn/vk: Mesa Turnip driver detected (safe RGBA16F HDR and UBWC format lists disabled)");
@@ -524,12 +529,56 @@ bool init() {
         log("nvn/vk: VK_KHR_push_descriptor %s (maxPushDescriptors=%u, NX_PUSH_DESCRIPTORS=0 to disable)",
             g_push_descriptor_enabled ? "enabled" : "unavailable", g_max_push_descriptors);
     }
+
     pipeline_cache();
     if (display_timing) {
         g_past_timing = gdpa ? reinterpret_cast<PFN_vkGetPastPresentationTimingGOOGLE>(
                                    gdpa(g_device, "vkGetPastPresentationTimingGOOGLE"))
                              : nullptr;
         log("nvn/vk: display timing %s", g_past_timing ? "on (the picture's real latency)" : "not loaded");
+    }
+
+    // Capture only capabilities that the selected runtime device actually exposes or
+    // that this initialization path successfully enabled.
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::VulkanCapabilities profile_caps{};
+        profile_caps.api_version = props.apiVersion;
+        profile_caps.driver_version = props.driverVersion;
+        profile_caps.vendor_id = props.vendorID;
+        profile_caps.device_id = props.deviceID;
+        profile_caps.max_push_descriptors = g_max_push_descriptors;
+        for (uint32_t heap = 0; heap < g_memory.memoryHeapCount; ++heap) {
+            const VkMemoryHeap& h = g_memory.memoryHeaps[heap];
+            if (h.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                profile_caps.device_local_heap_bytes += h.size;
+            bool host_visible_heap = false;
+            for (uint32_t type = 0; type < g_memory.memoryTypeCount; ++type) {
+                if (g_memory.memoryTypes[type].heapIndex != heap) continue;
+                const VkMemoryPropertyFlags flags = g_memory.memoryTypes[type].propertyFlags;
+                if (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) host_visible_heap = true;
+                const VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+                if ((flags & cached) == cached) profile_caps.host_cached_coherent_available = true;
+            }
+            if (host_visible_heap) profile_caps.host_visible_heap_bytes += h.size;
+        }
+        profile_caps.dynamic_rendering = g_dynamic_rendering;
+        profile_caps.dynamic_state =
+            g_dyn_caps.cull_mode || g_dyn_caps.front_face || g_dyn_caps.primitive_topology ||
+            g_dyn_caps.depth_test_enable || g_dyn_caps.depth_write_enable || g_dyn_caps.depth_compare_op ||
+            g_dyn_caps.stencil_test_enable || g_dyn_caps.stencil_op || g_dyn_caps.vertex_stride ||
+            g_dyn_caps.depth_bias_enable || g_dyn_caps.primitive_restart_enable ||
+            g_dyn_caps.rasterizer_discard_enable || g_dyn_caps.polygon_mode ||
+            g_dyn_caps.depth_clamp_enable || g_dyn_caps.alpha_to_coverage_enable ||
+            g_dyn_caps.color_blend_enable || g_dyn_caps.color_blend_equation || g_dyn_caps.color_write_mask;
+        profile_caps.mali_legacy_driver = g_mali_legacy_driver;
+        profile_caps.compute_queue = (families[g_family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
+        profile_caps.robustness2_extension = has_extension(dext, "VK_EXT_robustness2");
+        profile_caps.subgroup_size_control = v13 && f13.subgroupSizeControl;
+        profile_caps.astc_ldr = g_features.textureCompressionASTC_LDR;
+        profile_caps.push_descriptors = g_push_descriptor_enabled;
+        profile_caps.display_timing = g_past_timing != nullptr;
+        nx::device_profile::record_vulkan_capabilities(profile_caps);
     }
     if (indirect_count_core || indirect_count_ext) {
         if (gdpa) {

@@ -12,12 +12,14 @@
 // the blocks rewritten every frame (~900 a frame on the title) churned a first-fit allocator over thousands of free
 // ranges: 10.6 fps against 12.6 without the cache. Copies come from power-of-two size classes now (O(1)). NX_BUFFER_CACHE=1: on (off by default until measured).
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
 #include <vector>
 
 #include <nx/runtime.h>
+#include <nx/device_profile/profile.h>
 
 #include "nvn_draw_state.h"
 #include "platform.h"
@@ -226,16 +228,43 @@ struct {
 } g_stats_cache;
 
 bool on() {
-    static const bool v = [] {
+    // Explicit configuration is process-wide and always wins. Do not cache a
+    // profile decision until its Vulkan capability snapshot is valid: this
+    // function can be reached during early initialization before that snapshot.
+    static const int explicit_setting = [] {
         const char* e = std::getenv("NX_BUFFER_CACHE");
-        return !e || e[0] != '0';
+        return e ? (e[0] != '0' ? 1 : 0) : -1;
     }();
-    return v;
+    if (explicit_setting >= 0) return explicit_setting != 0;
+
+    static std::atomic<int> profile_setting{-1};
+    int setting = profile_setting.load(std::memory_order_acquire);
+    if (setting >= 0) return setting != 0;
+    if (nx::device_profile::is_active()) {
+        nx::device_profile::MemoryPolicy policy{};
+        if (nx::device_profile::get_memory_policy(policy) && policy.valid) {
+            const int selected = policy.allow_buffer_cache ? 1 : 0;
+            int expected = -1;
+            profile_setting.compare_exchange_strong(expected, selected,
+                std::memory_order_release, std::memory_order_relaxed);
+            return profile_setting.load(std::memory_order_acquire) != 0;
+        }
+    }
+    // Before profile activation/capability capture, preserve the generic default
+    // without permanently freezing that decision.
+    return true;
 }
 
 uint64_t budget() {
     if (!g_budget) {
-        long mb = std::getenv("NX_BUFFER_CACHE_MB") ? std::atol(std::getenv("NX_BUFFER_CACHE_MB")) : 64;
+        long mb = 64;
+        if (const char* e = std::getenv("NX_BUFFER_CACHE_MB"); e && e[0]) {
+            mb = std::atol(e);
+        } else if (nx::device_profile::is_active()) {
+            nx::device_profile::MemoryPolicy policy{};
+            if (nx::device_profile::get_memory_policy(policy) && policy.buffer_cache_budget_mb)
+                mb = static_cast<long>(policy.buffer_cache_budget_mb);
+        }
         g_budget = uint64_t(std::clamp(mb, 16l, 1024l)) << 20;
     }
     return g_budget;

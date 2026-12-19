@@ -208,12 +208,16 @@ if(NX_NCE)
     list(APPEND NX_RUNTIME_SOURCES runtime/src/nce/nce.cpp runtime/src/nce/nso.cpp)
 endif()
 
+list(APPEND NX_RUNTIME_SOURCES runtime/device-profile/integration/device_profile_adapter.cpp)
+
 # Vulkan headers (the same registry version tools/gen_vk.py generated from). The loader comes with the GPU driver.
 if(DEFINED ENV{VULKAN_SDK})
     set(NX_VULKAN_SDK "$ENV{VULKAN_SDK}" CACHE PATH "Vulkan SDK")
 else()
     set(NX_VULKAN_SDK "C:/VulkanSDK/1.4.357.0" CACHE PATH "Vulkan SDK")
 endif()
+
+add_subdirectory(runtime/device-profile)
 
 if(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
@@ -278,6 +282,8 @@ else()
         target_link_options(${NX_GAME} PRIVATE /STACK:67108864 /HIGHENTROPYVA:NO /MAP)
     endif()
 endif()
+
+target_link_libraries(${NX_GAME} PRIVATE nx_device_profile)
 
 # P5R's import on the phone (games/p5r/import, ImportActivity): the game file checked and its shaders extracted;
 # the translation itself is libspirvharness.so (games/p5r/tools/build_harness_android.sh).
