@@ -234,9 +234,10 @@ Upload written_bind(VkCommandBuffer cb, const uint8_t* p, uint64_t size, uint64_
     // g_regions because frame_guest_read(lo, n) below will flush its pending WriteBack.
     const uint8_t* lo = p;
     const uint8_t* hi = p + size;
+    const bool keep_taken_gpu = exp_no_write_backs();
     std::vector<It> current_old;
     for (It it : old) {
-        if (it->second.taken) {
+        if (it->second.taken && !keep_taken_gpu) {
             g_regions.erase(it);
             continue;
         }
@@ -268,8 +269,7 @@ Upload written_bind(VkCommandBuffer cb, const uint8_t* p, uint64_t size, uint64_
         g_merged++;
     }
     dedup_invalidate(lo, n);  // copies of these bytes made earlier in the submit are not what later work reads
-    cache_evict_address(lo);
-    if (p != lo) cache_evict_address(p);
+    cache_evict_range(lo, n);
     g_regions_lo = std::min(g_regions_lo, lo);
     g_regions_hi = std::max(g_regions_hi, lo + n);
     mark_written_pages(lo, n);
@@ -702,6 +702,7 @@ void write_back_log(uint64_t frames) {
 static thread_local std::vector<uint8_t> s_wb_copy;
 
 void apply_write_back(const WriteBack& w) {
+    if (w.alive && !w.alive->load(std::memory_order_acquire)) return;
     static const bool s_wb_whole = std::getenv("NX_WRITE_BACK_WHOLE") != nullptr;
     static const bool s_wb_bulk = !(std::getenv("NX_WB_BULK") && std::getenv("NX_WB_BULK")[0] == '0');
     const uint64_t t0 = plat::monotonic_ns();

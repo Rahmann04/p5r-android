@@ -696,5 +696,19 @@ final class Lang {
         putId("Top Left", "Atas Kiri");
         putId("Top Right", "Atas Kanan");
 
+
+        // Remaining Indonesian launcher messages found during the full UI-string audit.
+        putId("The game already ran in this process. Restart the launcher to apply the driver change.",
+                "Game sudah dijalankan dalam proses aplikasi ini. Mulai ulang launcher untuk menerapkan perubahan driver.");
+        putId("RESTART", "MULAI ULANG");
+        putId("LATER", "NANTI");
+        putId("\n\nYour previous saves are in user/%s.",
+                "\n\nData simpanan sebelumnya berada di user/%s.");
+        putId("\n\nYour previous saves were backed up to user/%s.",
+                "\n\nData simpanan sebelumnya telah dicadangkan ke user/%s.");
+        putId("%s\n\nThe game already ran in this process. Restart the launcher to apply the new driver.",
+                "%s\n\nGame sudah dijalankan dalam proses aplikasi ini. Mulai ulang launcher untuk menerapkan driver baru.");
+        putId("Driver active: %s", "Driver aktif: %s");
+
     }
 }
