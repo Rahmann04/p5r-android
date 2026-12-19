@@ -554,6 +554,7 @@ void gpu_profile_log(uint64_t frames);
 
 namespace replay {
 void dedup_reset();  // nvn_dedup.cpp
+void cache_evict_range(const uint8_t* p, uint64_t size);  // nvn_buffer_cache.cpp
 void written_reset();            // nvn_written.cpp
 bool written_separate();         // nvn_written.cpp (nvn_draw_state.h)
 uint64_t written_bind_count();   // nvn_written.cpp: written_bind calls so far (a dispatch bound storage it writes)
