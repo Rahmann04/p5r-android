@@ -586,6 +586,7 @@ bool cache_upload(const uint8_t* p, uint64_t size, uint64_t padded, uint64_t ali
             if (--pc.cached_count == 0) pc.cached_bloom = 0;
         }
         clear_entry_front(p);
+        g_entry_spans.erase(p);
         g_entries.erase(p);
         stream_cache_invalidate(p, ev_sz);
         index_cache_invalidate(p, ev_sz);
