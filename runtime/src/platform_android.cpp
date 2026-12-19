@@ -311,7 +311,8 @@ void pin_thread_tid_to_big_cores(int64_t tid, int priority) {
     if (tid <= 0) return;
     const CpuMasks& m = get_cpu_masks();
     if (!m.valid) return;
-    const cpu_set_t* target = (priority > -10 && CPU_COUNT(&m.main_non_replay) > 0) ? &m.main_non_replay : &m.big;
+    const bool use_non_replay = is_low_big_core_soc() && priority > -10 && CPU_COUNT(&m.main_non_replay) > 0;
+    const cpu_set_t* target = use_non_replay ? &m.main_non_replay : &m.big;
     (void)sched_setaffinity(static_cast<pid_t>(tid), sizeof(cpu_set_t), target);
     (void)setpriority(PRIO_PROCESS, static_cast<id_t>(tid), priority);
 }

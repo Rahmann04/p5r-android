@@ -118,11 +118,26 @@ const Cpus& cpus() {
     return c;
 }
 
+bool low_big_core_topology() {
+    static const bool low = [] {
+        const Cpus& c = cpus();
+        if (c.clusters != 2) return false;
+        int top_count = 0;
+        for (int cl : c.cluster) {
+            if (cl == 1) top_count++;
+        }
+        return top_count > 0 && top_count <= 2;
+    }();
+    return low;
+}
+
 int affinity_mode() {
     static const int m = [] {
         const char* e = std::getenv("NX_AFFINITY");
         if (e) return std::atoi(e);
-        return 1;  // Default on Android: role 0 (replay+present) on fastest cluster, role 1 (game main) on mid/fast cluster
+        // Keep the dedicated top cluster on 2-cluster / <=2-big-core SoCs (e.g. Helio G99).
+        // On 3-cluster and larger big-core SoCs, let replay+present use all fast clusters.
+        return low_big_core_topology() ? 1 : 2;
     }();
     return m;
 }
@@ -149,7 +164,7 @@ void place(int role) {
         if (mode == 2) {
             in = cl > 0;
         } else if (role == 0) {
-            in = cl == top;
+            in = (top_count == 1 && c.clusters > 2) ? (cl >= top - 1) : (cl == top);
         } else if (c.clusters > 2) {
             in = cl > 0 && cl < top;
         } else if (top_count >= 2) {
@@ -196,6 +211,14 @@ void thread_usage(long faults[2], long switches[2]) {
 Role g_roles[2] = {{"replay+present"}, {"game main"}};
 
 }  // namespace
+
+bool is_low_big_core_soc() {
+#if defined(__ANDROID__)
+    return low_big_core_topology();
+#else
+    return false;
+#endif
+}
 
 float thermal_headroom() {
 #if defined(__ANDROID__)

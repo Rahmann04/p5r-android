@@ -409,6 +409,24 @@ void cache_evict_address(const uint8_t* p) {
     }
 }
 
+// Evict every cached guest range overlapping a GPU-written range. The fork's cache uses a hash table rather than
+// the upstream ordered span index, so collect matching keys before erasing to keep iteration valid.
+void cache_evict_range(const uint8_t* p, uint64_t size) {
+    if (!on() || !p || !size) return;
+    const uintptr_t lo = reinterpret_cast<uintptr_t>(p);
+    uintptr_t hi = lo + uintptr_t(size);
+    if (hi < lo) hi = ~uintptr_t(0);
+    std::vector<const uint8_t*> hits;
+    for (const auto& [key, entry] : g_entries) {
+        if (!entry.size) continue;
+        const uintptr_t a = reinterpret_cast<uintptr_t>(key);
+        uintptr_t b = a + uintptr_t(entry.size);
+        if (b < a) b = ~uintptr_t(0);
+        if (a < hi && b > lo) hits.push_back(key);
+    }
+    for (const uint8_t* key : hits) cache_evict_address(key);
+}
+
 void cache_begin_submit() {
     if (!on()) return;
     const uint64_t done = async_gpu() ? frame_completed() : UINT64_MAX;  // synchronous: every submit was waited for
