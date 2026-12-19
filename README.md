@@ -66,6 +66,8 @@ device** so far:
 The Adreno 610 is a low-end GPU: on faster phones expect more. Other GPUs (Mali, PowerVR, Xclipse, newer Adreno) are
 untested. Reports are welcome (see [Reporting problems](#reporting-problems)).
 
+**Upstream v0.6.1 reference (Chakeyy):** Helio G99 / Mali-G57 MC2 (Vulkan 1.3, 8 GB RAM) was reported at locked 30 FPS in menus, Leblanc, towns, and battles, with 28–30 FPS in the heaviest 720p corridors; 540p or Adaptive DRS held 30 FPS. This is the upstream benchmark, not a measured result for this fork.
+
 What works: the menus, films (hardware VP9), sound, cutscenes in sync, battles, saving and loading, 30 or 60 fps cap,
 touch controls (movable) and game controllers, the text language of your choice.
 
