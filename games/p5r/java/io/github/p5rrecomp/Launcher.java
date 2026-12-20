@@ -786,8 +786,8 @@ public class Launcher extends Activity {
                 new String[] {"auto", "id-launcher", "en-US", "es", "fr", "de", "it", "ja", "ko", "zh-Hans", "zh-Hant"},
                 new String[] {"Otomatis", "Bahasa Indonesia (Launcher only)", "English", "Español", "Français", "Deutsch",
                         "Italiano", "日本語", "한국어", "简体中文", "繁體中文"},
-                new String[] {"Automatic", "Indonesian (launcher only)", "English", "Español", "Français", "Deutsch",
-                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文", "INDONESIA (LAUNCHER ONLY)"}, 0, true));
+                new String[] {"Automatic", t("Indonesio (solo launcher)", "Indonesian (launcher only)"), "English", "Español", "Français", "Deutsch",
+                        "Italiano", "日本語", "한국어", "简体中文", "繁體中文", t("INDONESIO (SOLO LAUNCHER)", "INDONESIA (LAUNCHER ONLY)")}, 0, true));
 
         // PERFORMANCE (Engine & Pacing -> Visual Quality -> Diagnostics)
         options.add(new Option(TAB_PERFORMANCE, "NX_FPS_CAP",
