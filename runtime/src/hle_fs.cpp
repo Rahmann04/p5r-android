@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -102,12 +103,22 @@ std::map<std::string, std::string> g_virtual;
 std::unordered_map<std::string, std::shared_ptr<const CpkPatch>> g_cpk_patches;
 
 int crowd_density_pct() {
-    const char* e = std::getenv("NX_NO_CROWD");
-    if (!e || !e[0] || std::strcmp(e, "0") == 0 || std::strcmp(e, "false") == 0 || std::strcmp(e, "100") == 0)
+    // Read the same source of truth as the Android launcher. The Android runtime also mirrors NX_* config
+    // entries into the environment, but the config file is authoritative for this launcher-controlled option.
+    std::string value = plat::setting("NX_NO_CROWD");
+    if (value.empty()) {
+        if (const char* e = std::getenv("NX_NO_CROWD")) value = e;
+    }
+    if (value.empty() || value == "0" || value == "false" || value == "100") return 100;
+    if (value == "1" || value == "true") return 0;
+
+    char* end = nullptr;
+    const long parsed = std::strtol(value.c_str(), &end, 10);
+    if (end == value.c_str() || *end != '\0') {
+        log("fs: crowd density: invalid NX_NO_CROWD value '%s'; keeping 100%%", value.c_str());
         return 100;
-    if (std::strcmp(e, "1") == 0 || std::strcmp(e, "true") == 0) return 0;
-    int v = std::atoi(e);
-    return std::clamp(v, 0, 100);
+    }
+    return int(std::clamp(parsed, 0l, 100l));
 }
 
 bool cpk_iequals(const std::string& a, const char* b) {
@@ -259,7 +270,13 @@ void attach_cpk_crowd_patch(File& file) {
         plat::fseek64(file.f, cur, SEEK_SET);
         if (end > 0) orig_size = uint64_t(end);
     }
-    if (orig_size < 0x40) return;
+    if (orig_size < 0x40) {
+        log("fs: crowd density: skipped %s (invalid CPK size %llu)", file.path.c_str(),
+            static_cast<unsigned long long>(orig_size));
+        return;
+    }
+    log("fs: crowd density: inspecting %s (%llu bytes, target %d%%)", file.path.c_str(),
+        static_cast<unsigned long long>(orig_size), pct);
 
     std::string cache_key = file.path + "#" + std::to_string(orig_size) + "#" + std::to_string(pct);
     for (char& ch : cache_key) ch = char(std::tolower(static_cast<unsigned char>(ch)));
@@ -278,15 +295,33 @@ void attach_cpk_crowd_patch(File& file) {
 
     auto read_block = [&](uint64_t off, const char* magic, std::vector<uint8_t>& out, bool& was_obf) -> bool {
         uint8_t head[16];
-        if (!raw_read(off, head, 16) || std::memcmp(head, magic, 4) != 0) return false;
-        uint64_t sz = cpk_le64(head + 8);
-        if (sz < 0x20 || sz > (64ull << 20)) return false;
+        if (!raw_read(off, head, 16)) {
+            log("fs: crowd density: %s block header is outside %s", magic, file.path.c_str());
+            return false;
+        }
+        if (std::memcmp(head, magic, 4) != 0) {
+            log("fs: crowd density: expected %s block at 0x%llx in %s", magic,
+                static_cast<unsigned long long>(off), file.path.c_str());
+            return false;
+        }
+        const uint64_t sz = cpk_le64(head + 8);
+        if (sz < 0x20 || sz > (64ull << 20)) {
+            log("fs: crowd density: invalid %s block size %llu in %s", magic,
+                static_cast<unsigned long long>(sz), file.path.c_str());
+            return false;
+        }
         out.resize(size_t(sz));
-        if (!raw_read(off + 16, out.data(), out.size())) return false;
+        if (!raw_read(off + 16, out.data(), out.size())) {
+            log("fs: crowd density: truncated %s block in %s", magic, file.path.c_str());
+            return false;
+        }
         was_obf = (std::memcmp(out.data(), "@UTF", 4) != 0);
         if (was_obf) {
             cpk_xor_utf(out);
-            if (std::memcmp(out.data(), "@UTF", 4) != 0) return false;
+            if (std::memcmp(out.data(), "@UTF", 4) != 0) {
+                log("fs: crowd density: invalid encrypted @UTF data in %s (%s block)", file.path.c_str(), magic);
+                return false;
+            }
         }
         return true;
     };
@@ -322,7 +357,10 @@ void attach_cpk_crowd_patch(File& file) {
         size_t rows_off = 0, strings_off = 0;
         uint16_t ncols = 0, row_len = 0;
         uint32_t nrows = 0;
-        if (!parse_utf_header(hdr_buf, rows_off, strings_off, ncols, row_len, nrows) || nrows < 1) return;
+        if (!parse_utf_header(hdr_buf, rows_off, strings_off, ncols, row_len, nrows) || nrows < 1) {
+            log("fs: crowd density: invalid CPK header @UTF table in %s", file.path.c_str());
+            return;
+        }
         size_t pos = 0x20, rpos = rows_off;
         for (uint16_t i = 0; i < ncols; i++) {
             if (pos + 5 > hdr_buf.size()) return;
@@ -352,7 +390,10 @@ void attach_cpk_crowd_patch(File& file) {
             }
         }
     }
-    if (!toc_off) return;
+    if (!toc_off) {
+        log("fs: crowd density: CPK header has no TOC offset in %s", file.path.c_str());
+        return;
+    }
     const uint64_t base = content_off ? std::min(toc_off, content_off) : toc_off;
 
     std::vector<uint8_t> toc_buf;
@@ -362,7 +403,10 @@ void attach_cpk_crowd_patch(File& file) {
     size_t rows_off = 0, strings_off = 0;
     uint16_t ncols = 0, row_len = 0;
     uint32_t nrows = 0;
-    if (!parse_utf_header(toc_buf, rows_off, strings_off, ncols, row_len, nrows) || nrows == 0) return;
+    if (!parse_utf_header(toc_buf, rows_off, strings_off, ncols, row_len, nrows) || nrows == 0) {
+        log("fs: crowd density: invalid TOC @UTF table in %s", file.path.c_str());
+        return;
+    }
 
     struct ColDesc {
         std::string name;
@@ -417,6 +461,7 @@ void attach_cpk_crowd_patch(File& file) {
         return 0;
     };
 
+    bool found_crowd_unit = false;
     for (uint32_t r = 0; r < nrows; r++) {
         const size_t rbase = rows_off + size_t(r) * row_len;
         std::string fname;
@@ -429,14 +474,23 @@ void attach_cpk_crowd_patch(File& file) {
             continue;
         }
         if (!cpk_iequals(fname, "RESRCCROWDUNIT.BIN")) continue;
+        found_crowd_unit = true;
 
         const uint64_t f_off = base + read_col_u(rbase, col_off);
         const uint64_t f_size = read_col_u(rbase, col_size);
         const uint64_t f_crc = read_col_u(rbase, col_crc);
-        if (f_size < 16 || f_size > (4ull << 20)) return;
+        if (f_size < 16 || f_size > (4ull << 20)) {
+            log("fs: crowd density: invalid RESRCCROWDUNIT.BIN size %llu in %s",
+                static_cast<unsigned long long>(f_size), file.path.c_str());
+            return;
+        }
 
         std::vector<uint8_t> raw(static_cast<size_t>(f_size));
-        if (!raw_read(f_off, raw.data(), raw.size())) return;
+        if (!raw_read(f_off, raw.data(), raw.size())) {
+            log("fs: crowd density: cannot read RESRCCROWDUNIT.BIN at 0x%llx in %s",
+                static_cast<unsigned long long>(f_off), file.path.c_str());
+            return;
+        }
 
         const bool compressed = (raw.size() >= 0x110 && std::memcmp(raw.data(), "CRILAYLA", 8) == 0);
         std::vector<uint8_t> bin;
@@ -455,7 +509,11 @@ void attach_cpk_crowd_patch(File& file) {
             return;
         }
         const uint32_t count = cpk_be32(bin.data() + 4);
-        if (16ull + uint64_t(count) * 16ull > bin.size()) return;
+        if (16ull + uint64_t(count) * 16ull > bin.size()) {
+            log("fs: crowd density: RESRCCROWDUNIT.BIN count %u exceeds its data size in %s",
+                count, file.path.c_str());
+            return;
+        }
 
         uint32_t active = 0, kept = 0;
         for (uint32_t i = 0; i < count; i++) {
@@ -516,6 +574,9 @@ void attach_cpk_crowd_patch(File& file) {
         log("fs: crowd density %d%% in %s: kept %u/%u active crowd units (%zu B, compressed=%d, toc_patched=%d)",
             pct, file.path.c_str(), kept, active, patched_sz, int(compressed), int(need_toc_overlay));
         return;
+    }
+    if (!found_crowd_unit) {
+        log("fs: crowd density: RESRCCROWDUNIT.BIN not found in %s", file.path.c_str());
     }
 }
 
@@ -782,8 +843,10 @@ void scan_mods() {
     g_cpk_patches.clear();
     const int crowd_pct = crowd_density_pct();
     if (crowd_pct < 100) {
-        log("fs: crowd density set to %d%% (NX_NO_CROWD=%s): native CPK RESRCCROWDUNIT.BIN patching active",
-            crowd_pct, std::getenv("NX_NO_CROWD") ? std::getenv("NX_NO_CROWD") : "");
+        const std::string crowd_setting = plat::setting("NX_NO_CROWD");
+        log("fs: crowd density set to %d%% (config NX_NO_CROWD=%s, env=%s): native CPK RESRCCROWDUNIT.BIN patching enabled",
+            crowd_pct, crowd_setting.c_str(),
+            std::getenv("NX_NO_CROWD") ? std::getenv("NX_NO_CROWD") : "");
         // Optional legacy fallback (NX_NO_CROWD_LEGACY_MOD=1) to mount _NoCrowdsAndroid when crowd_pct == 0.
         const char* legacy_mod = std::getenv("NX_NO_CROWD_LEGACY_MOD");
         if (crowd_pct == 0 && legacy_mod && legacy_mod[0] == '1') {
