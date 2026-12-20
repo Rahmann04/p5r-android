@@ -468,8 +468,10 @@ void unlock_haptic() {
     const char* toast_env = std::getenv("NX_ACHIEVEMENT_TOAST");
     if (toast_env && toast_env[0] == '0') return;
     const char* th = std::getenv("NX_TOUCH_HAPTICS");
+    const char* vib = std::getenv("NX_VIBRATION");
     const bool th_on = th && (th[0] == '1' || th[0] == '2');
-    if (th_on) plat::touch_haptic(35, 165);
+    const bool vib_on = vib && std::atoi(vib) > 0;
+    if (th_on || vib_on) plat::touch_haptic(35, 165);
 #endif
 }
 
