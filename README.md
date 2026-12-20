@@ -45,7 +45,7 @@ placed in `Internal storage/Persona 5 Royal/mods/<ModName>/romfs/...` (see [docs
 ### Options
 
 Text language, resolution (360p, 480p, 720p, or 1080p), interface resolution, graphics (texture detail), frame rate
-cap (30, or 60 experimental), shadows, FPS counter, **Fullscreen (stretch)**, **Crowd NPCs** (toggle off to boost FPS in busy areas like Shibuya), **Post-processing / Bloom** (toggle off for lighter GPU load), **Touch controls** (show, size, opacity, L3/R3 buttons, and custom layout editor), **Touch stick & camera sensitivity** (50% to 250%), **Physical gamepad layout** (Nintendo vs Xbox/Android A/B and X/Y swap), **Import CPK** (for fan translations / language packs), and **Export logs** (generate and share debug logs directly from the device).
+cap (30, or 60 experimental), shadows, FPS counter, **Fullscreen (stretch)**, **Crowd Density** (`OFF`, `25%`, `50%`, or `100%` pedestrians in busy areas like Shibuya), **Post-processing / Bloom** (toggle off for lighter GPU load), **Touch controls** (show, size, opacity, L3/R3 buttons, and custom layout editor), **Touch stick & camera sensitivity** (50% to 250%), **Physical gamepad layout** (Nintendo vs Xbox/Android A/B and X/Y swap), **Import CPK** (for fan translations / language packs), and **Export logs** (generate and share debug logs directly from the device).
 
 ## Requirements
 
@@ -67,6 +67,8 @@ The Adreno 610 is a low-end GPU: on faster phones expect more. Other GPUs (Mali,
 untested. Reports are welcome (see [Reporting problems](#reporting-problems)).
 
 **Upstream v0.6.1 reference (Chakeyy):** Helio G99 / Mali-G57 MC2 (Vulkan 1.3, 8 GB RAM) was reported at locked 30 FPS in menus, Leblanc, towns, and battles, with 28–30 FPS in the heaviest 720p corridors; 540p or Adaptive DRS held 30 FPS. This is the upstream benchmark, not a measured result for this fork.
+
+**Upstream v1.0.0 additions:** built-in Achievements and Thieves Den tracking (53 trophies and 44 awards), unlock notifications, native crowd-density control, and updated Vulkan, graphics, and audio paths. This fork retains its Mod Manager and other fork-only launcher features.
 
 What works: the menus, films (hardware VP9), sound, cutscenes in sync, battles, saving and loading, 30 or 60 fps cap,
 touch controls (movable) and game controllers, the text language of your choice.
