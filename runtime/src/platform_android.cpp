@@ -1211,7 +1211,7 @@ extern "C" JNIEXPORT void ANativeActivity_onCreate(ANativeActivity* activity, vo
 // until the strength changes while the motor is off. The motor: the controller the player last pressed a button on
 // when it is an external one with motors of its own (Android 12+, InputDevice.getVibratorManager), else the device's
 // own (a handheld's, or the phone's). Android is told it is a game's vibration (media vibration), not touch feedback,
-// which players often turn off. Strength in percent: NX_VIBRATION=<0..100> in config.txt (default 100; 0: off). The
+// which players often turn off. Strength in percent: NX_VIBRATION=<0..100> in config.txt (default 0/off; the launcher offers 0, 50, and 100). The
 // game's amplitudes (HD rumble, mostly 0.1..0.6) are taken as their square root, as a Switch controller's resonant
 // motor feels stronger than a phone's at the same value.
 
@@ -1799,20 +1799,17 @@ extern "C" void android_main(android_app* app) {
     if (app && app->activity && app->activity->internalDataPath && g_internal_dir.empty()) {
         g_internal_dir = app->activity->internalDataPath;
     }
-    // Game data: Internal storage/<game title> (put there by the player, needs all-files access) or the app's own
-    // external files folder (adb push).
-    // The folder picked on the home screen (games/<game>/java Home.java writes <files>/data_root.txt) comes first.
-    std::string chosen;
-    if (app && app->activity && app->activity->internalDataPath) {
-        std::ifstream f(std::string(app->activity->internalDataPath) + "/data_root.txt");
-        std::getline(f, chosen);
-        while (!chosen.empty() && (chosen.back() == '\r' || chosen.back() == '\n' || chosen.back() == ' ')) chosen.pop_back();
-    }
-    const std::string shared = !chosen.empty() ? chosen : std::string("/storage/emulated/0/") + nx::game::kInfo.title;
+    // The launcher always stores game data and config.txt in Internal storage/<game title>. Prefer that
+    // directory whenever it contains the game. The app-specific external files directory remains an adb-push
+    // fallback only when the launcher's shared directory has no game data.
+    const std::string shared = std::string("/storage/emulated/0/") + nx::game::kInfo.title;
     const std::string own = (app && app->activity && app->activity->externalDataPath) ? app->activity->externalDataPath : shared;
+    const bool shared_has_data = has_data(shared);
+    const bool own_has_data = has_data(own);
+    const bool use_shared = shared_has_data || !own_has_data;
     const bool has_image = (std::getenv("NX_GAME_FD") && *std::getenv("NX_GAME_FD")) ||
                            (std::getenv("NX_GAME_NSP") && *std::getenv("NX_GAME_NSP"));
-    if (!has_image && !has_data(own) && !has_all_files_access(app)) {
+    if (!has_image && use_shared && !has_all_files_access(app)) {
         request_all_files_access(app);
         while (!has_all_files_access(app)) {  // keep the app responsive until the switch is turned on
             int events;
@@ -1823,8 +1820,8 @@ extern "C" void android_main(android_app* app) {
             }
         }
     }
-    // The picked folder wins over the app's own one; else the own one (adb push), else Internal storage/<title>.
-    g_root = !chosen.empty() && has_data(chosen) ? chosen : has_data(own) ? own : shared;
+    // Match Launcher.dataDir(): shared first; use the app folder only for the legacy adb-push fallback.
+    g_root = use_shared ? shared : own;
     // config.txt's NX_* lines become environment variables (the NVN layer reads its switches with getenv), without
     // overriding a variable already set. Android defaults: handheld (720p, the lighter GPU load).
     {
@@ -1928,8 +1925,9 @@ extern "C" void android_main(android_app* app) {
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     for (int s : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP}) sigaction(s, &sa, &g_previous[s]);
 
-    nx::log("%s (Switch recomp) on Android, data at %s (own folder %s: %s)", nx::game::kInfo.title, g_root.c_str(),
-            own.c_str(), has_data(own) ? "has the data" : kDataProbe);
+    nx::log("%s (Switch recomp) on Android, data at %s (%s; app folder %s: %s)", nx::game::kInfo.title,
+            g_root.c_str(), use_shared ? "launcher data directory" : "app external-data fallback", own.c_str(),
+            own_has_data ? "has the data" : kDataProbe);
     static bool started = false;
     for (;;) {
         int events;
