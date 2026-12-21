@@ -843,34 +843,19 @@ final class Lang {
         putId("Balanced (6-8 GB) - Recommended", "Seimbang (6-8 GB) - Direkomendasikan");
         putId("High Quality (8+ GB) - 60 FPS / Visual", "Kualitas Tinggi (8+ GB) - 60 FPS / Visual");
         putId("Preset applied: ", "Preset diterapkan: ");
-        putId("On-Screen Controls", "Kontrol Layar");
-        putId("Button Opacity", "Opasitas Tombol");
         putId("Touch Haptics", "Haptik Sentuh");
         putId("Darts Motion", "Kontrol Gerak Darts");
         putId("Game Vibration", "Getaran Game");
         putId("Gamepad Layout", "Tata Letak Kontroler");
         putId("Perf Overlay", "Overlay Performa");
-        putId("Color Profile", "Profil Warna");
         putId("Aspect / Stretch", "Rasio / Peregangan");
         putId("Achievement Popups", "Notifikasi Pencapaian");
-        putId("SHOWN", "TAMPIL");
         putId("INVIS", "SEMBUNYI");
-        putId("OFF", "MATI");
-        putId("ON", "NYALA");
-        putId("LIGHT", "RINGAN");
-        putId("STRONG", "KUAT");
         putId("STICK", "STIK");
         putId("GYRO", "GIRO");
         putId("BOTH", "KEDUANYA");
-        putId("LOW", "RENDAH");
-        putId("MED", "SEDANG");
-        putId("HIGH", "TINGGI");
         putId("COMP", "RINGKAS");
-        putId("FULL", "PENUH");
         putId("STD", "STANDAR");
-        putId("VIVID", "CERAH");
         putId("POP", "KONTRAS");
-        putId("NO", "TIDAK");
-        putId("YES", "YA");
     }
 }
