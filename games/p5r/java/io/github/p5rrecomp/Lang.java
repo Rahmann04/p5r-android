@@ -821,5 +821,27 @@ final class Lang {
         putId("DONE", "SELESAI");
         putId("Indonesian (launcher only)", "Bahasa Indonesia (hanya launcher)");
         putId("INDONESIA (LAUNCHER ONLY)", "BAHASA INDONESIA (HANYA LAUNCHER)");
+        putId("QUICK MENU", "MENU CEPAT");
+        putId("CONTROLS", "KONTROL");
+        putId("DISPLAY", "TAMPILAN");
+        putId("EXIT TO LAUNCHER", "KEMBALI KE LAUNCHER");
+        putId("Shader cache will be saved before exiting. Any unsaved in-game progress will be lost.", "Cache shader akan disimpan sebelum keluar. Progres game yang belum disimpan akan hilang.");
+        putId("STAY", "TETAP BERMAIN");
+        putId("EXIT", "KELUAR");
+        putId("Swipe from the left edge for Quick Menu", "Geser dari tepi kiri untuk membuka Menu Cepat");
+        putId("Touch Stick Drag-Recenter", "Geser untuk memusatkan ulang stik sentuh");
+        putId("Follows your thumb if you drag past the edge of the virtual left stick", "Stik kiri mengikuti ibu jari saat digeser melewati batas area stik virtual");
+        putId("Motion Controls (Darts)", "Kontrol Gerak (Darts)");
+        putId("Use sticks, your phone's gyroscope, or both to aim in the Darts minigame", "Gunakan stik, giroskop ponsel, atau keduanya untuk membidik saat bermain Darts");
+        putId("Gyro Sensitivity", "Sensitivitas Giroskop");
+        putId("Adjusts how fast gyroscope tilting moves your aim in Darts", "Mengatur kecepatan gerakan bidikan saat ponsel dimiringkan di Darts");
+        putId("Physical Stick Deadzone", "Deadzone Stik Fisik");
+        putId("Ignores tiny thumbstick drift on worn physical controllers", "Mengabaikan gerakan kecil akibat drift pada stik kontroler yang aus");
+        putId("Recommended Preset", "Preset Rekomendasi");
+        putId("Apply tuned settings matched to your device RAM tier", "Terapkan pengaturan yang disesuaikan dengan kapasitas RAM perangkat");
+        putId("Low RAM (4 GB) - Max Stability", "RAM Rendah (4 GB) - Stabilitas Maksimal");
+        putId("Balanced (6-8 GB) - Recommended", "Seimbang (6-8 GB) - Direkomendasikan");
+        putId("High Quality (8+ GB) - 60 FPS / Visual", "Kualitas Tinggi (8+ GB) - 60 FPS / Visual");
+        putId("Preset applied: ", "Preset diterapkan: ");
     }
 }
