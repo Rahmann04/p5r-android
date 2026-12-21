@@ -1,6 +1,6 @@
 # One P5R run on the Android device: writes config.txt (the port's defaults plus -Env switches), starts the game,
 # waits -Seconds and copies nx.log to private\p5r\runs\<Name>\. Usage:
-#   games\p5r\tools\run_android.ps1 -Name a1 -Seconds 60 [-Env "NX_X=1;NX_Y=2"] [-Serial <adb serial>] [-Keep]
+#   games\p5r\tools\run_android.ps1 -Name a1 -GameUri <persisted SAF content URI> [-GameName file.nsp] [-Seconds 60] [-Env "NX_X=1;NX_Y=2"] [-Serial <adb serial>] [-Keep]
 # -Keep leaves the game running.
 param(
     [Parameter(Mandatory)][string]$Name,
@@ -9,7 +9,7 @@ param(
     [string]$Serial = "",
     [Parameter(Mandatory)][string]$GameUri,
     [string]$GameName = "game.nsp",
-    [string]$KeysPath = "/storage/emulated/0/Persona 5 Royal/prod.keys",
+    [string]$KeysPath = "/data/user/0/io.github.rahmann04.p5randroid/files/keys/prod.keys",
     [string]$TitleKeysPath = "",
     [switch]$Keep
 )
