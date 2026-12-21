@@ -7,13 +7,17 @@ param(
     [int]$Seconds = 60,
     [string]$Env = "",
     [string]$Serial = "",
+    [Parameter(Mandatory)][string]$GameUri,
+    [string]$GameName = "game.nsp",
+    [string]$KeysPath = "/storage/emulated/0/Persona 5 Royal/prod.keys",
+    [string]$TitleKeysPath = "",
     [switch]$Keep
 )
 $ErrorActionPreference = "Continue"
 $root = Resolve-Path "$PSScriptRoot\..\..\.."
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 $dev = if ($Serial) { @("-s", $Serial) } else { @() }
-$pkg = "io.github.p5rrecomp"
+$pkg = "io.github.rahmann04.p5randroid"
 $data = "/storage/emulated/0/Persona 5 Royal"
 $run = "$root\private\p5r\runs\$Name"
 New-Item -ItemType Directory -Force $run | Out-Null
@@ -25,7 +29,10 @@ $cfg = "$run\config.txt"
 & $adb @dev shell am force-stop $pkg 2>$null
 & $adb @dev push $cfg "$data/config.txt" 2>$null | Out-Null
 & $adb @dev logcat -c 2>$null
-& $adb @dev shell am start -n "$pkg/android.app.NativeActivity" 2>$null | Out-Null
+$start = @("shell", "am", "start", "-n", "$pkg/io.github.p5rrecomp.GameActivity",
+    "--es", "game_uri", $GameUri, "--es", "game_name", $GameName, "--es", "keys_path", $KeysPath)
+if ($TitleKeysPath) { $start += @("--es", "title_keys_path", $TitleKeysPath) }
+& $adb @dev @start 2>$null | Out-Null
 Start-Sleep -Seconds $Seconds
 $alive = & $adb @dev shell pidof $pkg 2>$null
 & $adb @dev pull "$data/nx.log" "$run\nx.log" 2>$null | Out-Null
