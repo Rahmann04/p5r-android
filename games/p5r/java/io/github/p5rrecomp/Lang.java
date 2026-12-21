@@ -927,5 +927,8 @@ final class Lang {
         putId("APPLY", "TERAPKAN");
         putId("QUICK MENU  -  Swipe from the left edge (touch) or press - and + together (controller)", "MENU CEPAT  -  Geser dari tepi kiri layar atau tekan - dan + bersamaan pada kontroler");
 
+        // Dynamic search result message used by Achievements.
+        putId("No results for \"%s\".", "Tidak ada hasil untuk \"%s\".");
+
     }
 }
