@@ -737,14 +737,15 @@ final class P5Views {
                     // Compact label
                     String txt = labels[i];
                     float ts = (labels.length >= 5 ? 11.5f : 12.5f) * d;
+                    textPaint.setTextSize(ts);
                     if (Lang.isIndonesian()) {
                         float textAvail = Math.max(18f * d, segW - 14f * d);
                         float measured = textPaint.measureText(txt);
                         if (measured > 0f && measured > textAvail) {
                             ts = Math.max(8.5f * d, ts * textAvail / measured);
+                            textPaint.setTextSize(ts);
                         }
                     }
-                    textPaint.setTextSize(ts);
                     textPaint.setColor(act ? P5Theme.PAPER_WHITE : P5Theme.MUTED_TEXT);
                     Paint.FontMetrics fm = textPaint.getFontMetrics();
                     float base = h * 0.5f - (fm.ascent + fm.descent) * 0.5f;
@@ -2541,8 +2542,16 @@ final class P5Views {
             boolean bright = (Color.red(badgeCol) * 299 + Color.green(badgeCol) * 587 + Color.blue(badgeCol) * 114) > 110000;
 
             String bUp = badge.toUpperCase(java.util.Locale.ROOT);
-            badgePaint.setTextSize((compact ? 8.4f : 9.1f) * d);
-            float bw = Math.min(availW, badgePaint.measureText(bUp) + 10f * d);
+            float badgeSize = (compact ? 8.4f : 9.1f) * d;
+            badgePaint.setTextSize(badgeSize);
+            float badgeTextAvail = Math.max(12f * d, availW - 10f * d);
+            float badgeTextWidth = badgePaint.measureText(bUp);
+            if (Lang.isIndonesian() && badgeTextWidth > badgeTextAvail && badgeTextWidth > 0f) {
+                badgeSize = Math.max(6.8f * d, badgeSize * badgeTextAvail / badgeTextWidth);
+                badgePaint.setTextSize(badgeSize);
+                badgeTextWidth = badgePaint.measureText(bUp);
+            }
+            float bw = Math.min(availW, badgeTextWidth + 10f * d);
             float tagH = (compact ? 10.6f : 12.0f) * d;
             float tagT = topY + (compact ? 3.2f : 4.2f) * d;
             float tagB = tagT + tagH;
@@ -2563,7 +2572,14 @@ final class P5Views {
             c.drawText(ellTitle, tx, tMid - (tfm.ascent + tfm.descent) * 0.5f, titlePaint);
 
             String subUp = subtitle.toUpperCase(java.util.Locale.ROOT);
-            subPaint.setTextSize((compact ? 8.8f : 9.5f) * d);
+            float subSize = (compact ? 8.8f : 9.5f) * d;
+            subPaint.setTextSize(subSize);
+            float subAvail = Math.max(20f * d, availW - (isThievesDen ? 13f : 0f) * d);
+            float subMeasured = subPaint.measureText(subUp);
+            if (Lang.isIndonesian() && subMeasured > subAvail && subMeasured > 0f) {
+                subSize = Math.max(6.8f * d, subSize * subAvail / subMeasured);
+                subPaint.setTextSize(subSize);
+            }
             subPaint.setColor(isThievesDen ? P5Theme.ACID_YELLOW : P5Theme.MUTED_TEXT);
             float sx = tx;
             float sMidY = botY - (compact ? 6.2f : 7.2f) * d;
