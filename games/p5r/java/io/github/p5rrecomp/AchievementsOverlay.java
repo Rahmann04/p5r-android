@@ -1824,8 +1824,8 @@ final class AchievementsOverlay extends FrameLayout {
                 emptyText.setText(t("Aun no hay datos de Thieves Den. Pulsa DATOS.",
                         "No Thieves Den data loaded yet. Tap SYNC DATA."));
             } else if (!searchQuery.isEmpty()) {
-                emptyText.setText(t("Sin resultados para \"" + searchQuery + "\".",
-                        "No results for \"" + searchQuery + "\"."));
+                emptyText.setText(Lang.f("Sin resultados para \"%s\".",
+                        "No results for \"%s\".", searchQuery));
             } else {
                 emptyText.setText(t("No hay logros en este filtro.", "No achievements match this filter."));
             }
