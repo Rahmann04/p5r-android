@@ -362,8 +362,12 @@ final class P5Views {
         }
 
         void setText(String t) {
-            this.text = t == null ? "" : t;
-            invalidate();
+            String next = t == null ? "" : t;
+            if (!next.equals(this.text)) {
+                this.text = next;
+                requestLayout();
+                invalidate();
+            }
         }
 
         void setWarningStyle(boolean warn) {
@@ -461,7 +465,9 @@ final class P5Views {
                 w = wSize;
             } else {
                 textPaint.setTextSize((primary ? 20f : 13.5f) * d);
-                float tw = textPaint.measureText(text) + (primary ? 64 * d : 34 * d);
+                String measuredText = Lang.isIndonesian()
+                        ? text.toUpperCase(java.util.Locale.ROOT) : text;
+                float tw = textPaint.measureText(measuredText) + (primary ? 64 * d : 34 * d);
                 int minW = Math.round((primary ? 170 : 88) * d);
                 w = Math.max(minW, Math.round(tw));
                 if (wMode == MeasureSpec.AT_MOST) w = Math.min(w, wSize);
@@ -551,12 +557,22 @@ final class P5Views {
             c.drawPath(poly, paint);
 
             // Label
-            textPaint.setTextSize((primary ? (fixedHeightDp >= 54 ? 21f : 16f) : 13f) * d);
+            float labelSize = (primary ? (fixedHeightDp >= 54 ? 21f : 16f) : 13f) * d;
+            String displayText = text.toUpperCase(java.util.Locale.ROOT);
+            if (Lang.isIndonesian()) {
+                float textAvail = Math.max(24f * d, (r - l) - (primary ? 34f : 24f) * d);
+                textPaint.setTextSize(labelSize);
+                float measured = textPaint.measureText(displayText);
+                if (measured > textAvail) {
+                    labelSize = Math.max(9.5f * d, labelSize * textAvail / measured);
+                }
+            }
+            textPaint.setTextSize(labelSize);
             textPaint.setColor(txtColor);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float base = (t + b) * 0.5f - (fm.ascent + fm.descent) * 0.5f;
             float cx = (l + r) * 0.5f + (primary && !warningStyle ? 4 * d : 0f);
-            c.drawText(text.toUpperCase(java.util.Locale.ROOT), cx, base, textPaint);
+            c.drawText(displayText, cx, base, textPaint);
         }
     }
 
@@ -667,6 +683,15 @@ final class P5Views {
             int count = labels != null ? labels.length : 2;
             int minSegW = (count <= 2) ? 74 : (count == 3 ? 62 : 52);
             int desiredW = Math.round((count * minSegW + 14) * d);
+            if (Lang.isIndonesian() && labels != null && labels.length > 0) {
+                textPaint.setTextSize(12.5f * d);
+                float measuredTotal = 14f * d;
+                for (String label : labels) {
+                    measuredTotal += Math.max(minSegW * d, textPaint.measureText(label) + 24f * d);
+                }
+                measuredTotal += (labels.length - 1) * 2f * d;
+                desiredW = Math.max(desiredW, Math.round(measuredTotal));
+            }
             int wMode = MeasureSpec.getMode(wSpec);
             int wSize = MeasureSpec.getSize(wSpec);
             int w = (wMode == MeasureSpec.EXACTLY) ? wSize
@@ -712,6 +737,13 @@ final class P5Views {
                     // Compact label
                     String txt = labels[i];
                     float ts = (labels.length >= 5 ? 11.5f : 12.5f) * d;
+                    if (Lang.isIndonesian()) {
+                        float textAvail = Math.max(18f * d, segW - 14f * d);
+                        float measured = textPaint.measureText(txt);
+                        if (measured > 0f && measured > textAvail) {
+                            ts = Math.max(8.5f * d, ts * textAvail / measured);
+                        }
+                    }
                     textPaint.setTextSize(ts);
                     textPaint.setColor(act ? P5Theme.PAPER_WHITE : P5Theme.MUTED_TEXT);
                     Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -2839,6 +2871,7 @@ final class P5Views {
             String next = text == null ? "" : text;
             if (!next.equals(this.label)) {
                 this.label = next;
+                requestLayout();
                 invalidate();
             }
         }
@@ -2863,7 +2896,17 @@ final class P5Views {
         @Override
         protected void onMeasure(int wSpec, int hSpec) {
             float d = P5Theme.dp(getContext(), 1f);
-            int w = MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(wSpec) : Math.round(124 * d);
+            int desiredW = Math.round(124 * d);
+            if (Lang.isIndonesian()) {
+                textPaint.setTextSize(11.5f * d);
+                desiredW = Math.max(desiredW,
+                        Math.round(13f * d + 12f * d + 18f * d
+                                + textPaint.measureText(label.toUpperCase(java.util.Locale.ROOT)) + 16f * d));
+            }
+            int wMode = MeasureSpec.getMode(wSpec);
+            int wSize = MeasureSpec.getSize(wSpec);
+            int w = wMode == MeasureSpec.EXACTLY ? wSize
+                    : (wMode == MeasureSpec.AT_MOST ? Math.min(desiredW, wSize) : desiredW);
             int h = MeasureSpec.getMode(hSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(hSpec) : Math.round(34 * d);
             setMeasuredDimension(w, h);
         }
@@ -2902,11 +2945,20 @@ final class P5Views {
             c.drawRect(ix, cy + 3.5f * d, ix + 5f * d, cy + 3.5f * d + barH, paint);
 
             // Fixed-left bold condensed uppercase sort label
-            textPaint.setTextSize(11.5f * d);
+            String sortText = label.toUpperCase(java.util.Locale.ROOT);
+            float sortTextSize = 11.5f * d;
+            if (Lang.isIndonesian()) {
+                float textAvail = Math.max(20f * d, r - (ix + 18f * d) - 9f * d);
+                float measured = textPaint.measureText(sortText);
+                if (measured > textAvail && measured > 0f) {
+                    sortTextSize = Math.max(8.5f * d, sortTextSize * textAvail / measured);
+                }
+            }
+            textPaint.setTextSize(sortTextSize);
             textPaint.setColor(P5Theme.PAPER_WHITE);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float base = cy - (fm.ascent + fm.descent) * 0.5f;
-            c.drawText(label.toUpperCase(java.util.Locale.ROOT), ix + 18f * d, base, textPaint);
+            c.drawText(sortText, ix + 18f * d, base, textPaint);
         }
     }
 
