@@ -365,7 +365,7 @@ final class P5Views {
             String next = t == null ? "" : t;
             if (!next.equals(this.text)) {
                 this.text = next;
-                requestLayout();
+                if (Lang.isIndonesian()) requestLayout();
                 invalidate();
             }
         }
@@ -681,7 +681,8 @@ final class P5Views {
         protected void onMeasure(int wSpec, int hSpec) {
             float d = P5Theme.dp(getContext(), 1f);
             int count = labels != null ? labels.length : 2;
-            int minSegW = offOnToggle ? 38 : (count <= 2 ? 74 : (count == 3 ? 62 : 52));
+            int minSegW = (Lang.isIndonesian() && offOnToggle)
+                    ? 38 : (count <= 2 ? 74 : (count == 3 ? 62 : 52));
             int desiredW = Math.round((count * minSegW + 14) * d);
             if (Lang.isIndonesian() && labels != null && labels.length > 0) {
                 textPaint.setTextSize(12.5f * d);
@@ -2888,7 +2889,7 @@ final class P5Views {
             String next = text == null ? "" : text;
             if (!next.equals(this.label)) {
                 this.label = next;
-                requestLayout();
+                if (Lang.isIndonesian()) requestLayout();
                 invalidate();
             }
         }
