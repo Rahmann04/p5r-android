@@ -91,6 +91,7 @@ public final class QuickMenuOverlay {
     private final File configFile;
     private final LinkedHashMap<String, String> config = new LinkedHashMap<>();
     private final boolean spanish;
+    private final boolean indonesian;
     private final List<RowItem> focusItems = new ArrayList<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int drawerWidthPx;
