@@ -338,7 +338,8 @@ public final class QuickMenuOverlay {
         this.configFile = new File(root, "config.txt");
         loadConfig();
         String lang = config.get("language");
-        this.indonesian = lang != null && lang.toLowerCase(Locale.ROOT).startsWith("id");
+        String launcherLang = config.get("launcher_language");
+        this.indonesian = launcherLang != null && launcherLang.toLowerCase(Locale.ROOT).startsWith("id");
         if (indonesian) {
             Lang.setLanguage("id");
             this.spanish = false;
