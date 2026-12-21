@@ -40,6 +40,10 @@ final class Lang {
         override = "id".equals(language) ? "id" : null;
     }
 
+    static boolean isIndonesian() {
+        return "id".equals(override);
+    }
+
     static String t(String spanish, String english) {
         if ("id".equals(override)) return INDONESIAN.containsKey(english) ? INDONESIAN.get(english) : english;
         if (DEVICE.equals("es")) return spanish;
