@@ -1152,7 +1152,9 @@ public final class QuickMenuOverlay {
         String[] shownLabels;
         if (indonesian) {
             shownLabels = new String[labelsEn.length];
-            for (int i = 0; i < labelsEn.length; i++) shownLabels[i] = Lang.t(labelsEs[i], labelsEn[i]);
+            for (int i = 0; i < labelsEn.length; i++) {
+                shownLabels[i] = "LIGHT".equals(labelsEn[i]) ? "RINGAN" : Lang.t(labelsEs[i], labelsEn[i]);
+            }
         } else {
             shownLabels = spanish ? labelsEs : labelsEn;
         }
