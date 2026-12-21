@@ -2193,7 +2193,8 @@ public class Launcher extends Activity {
                             refreshModsList();
                         }
                     });
-            LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(76), dp(34));
+            LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
+                    Lang.isIndonesian() ? LinearLayout.LayoutParams.WRAP_CONTENT : dp(76), dp(34));
             toggleLp.rightMargin = dp(6);
             row.addView(enabledToggle, toggleLp);
             P5Views.SlashButton selectButton = new P5Views.SlashButton(
