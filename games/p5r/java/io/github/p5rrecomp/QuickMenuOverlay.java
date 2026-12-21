@@ -1149,7 +1149,13 @@ public final class QuickMenuOverlay {
         pills.setBackground(trackBg);
         pills.setPadding(dp(2), dp(2), dp(2), dp(2));
 
-        String[] shownLabels = spanish ? labelsEs : labelsEn;
+        String[] shownLabels;
+        if (indonesian) {
+            shownLabels = new String[labelsEn.length];
+            for (int i = 0; i < labelsEn.length; i++) shownLabels[i] = Lang.t(labelsEs[i], labelsEn[i]);
+        } else {
+            shownLabels = spanish ? labelsEs : labelsEn;
+        }
         for (int i = 0; i < values.length; i++) {
             final int pickIdx = i;
             TextView pv = new TextView(activity);
