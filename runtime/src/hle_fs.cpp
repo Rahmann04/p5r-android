@@ -637,10 +637,6 @@ void attach_cpk_crowd_patch(File& file) {
             pct, file.path.c_str(), kept_npcs, total_npcs, unit_count, patched_sz, int(in_place));
         return;
 
-        file.cpk_patch = patch;
-        log("fs: crowd density %d%% in %s: kept %u/%u active crowd units (%zu B, compressed=%d, toc_patched=%d)",
-            pct, file.path.c_str(), kept, active, patched_sz, int(compressed), int(need_toc_overlay));
-        return;
     }
     if (!found_crowd_unit) {
         log("fs: crowd density: RESRCCROWDUNIT.BIN not found in %s", file.path.c_str());
