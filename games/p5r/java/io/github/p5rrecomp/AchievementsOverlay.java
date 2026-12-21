@@ -854,7 +854,8 @@ final class AchievementsOverlay extends FrameLayout {
                 openSortPicker();
             }
         });
-        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(dp(124), dp(34));
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                Lang.isIndonesian() ? LinearLayout.LayoutParams.WRAP_CONTENT : dp(124), dp(34));
         sbLp.rightMargin = dp(6);
         topBar.addView(sortBtn, sbLp);
 
