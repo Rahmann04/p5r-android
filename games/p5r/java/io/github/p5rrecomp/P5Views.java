@@ -681,13 +681,14 @@ final class P5Views {
         protected void onMeasure(int wSpec, int hSpec) {
             float d = P5Theme.dp(getContext(), 1f);
             int count = labels != null ? labels.length : 2;
-            int minSegW = (count <= 2) ? 74 : (count == 3 ? 62 : 52);
+            int minSegW = offOnToggle ? 38 : (count <= 2 ? 74 : (count == 3 ? 62 : 52));
             int desiredW = Math.round((count * minSegW + 14) * d);
             if (Lang.isIndonesian() && labels != null && labels.length > 0) {
                 textPaint.setTextSize(12.5f * d);
+                float horizontalPad = offOnToggle ? 16f : 24f;
                 float measuredTotal = 14f * d;
                 for (String label : labels) {
-                    measuredTotal += Math.max(minSegW * d, textPaint.measureText(label) + 24f * d);
+                    measuredTotal += Math.max(minSegW * d, textPaint.measureText(label) + horizontalPad * d);
                 }
                 measuredTotal += (labels.length - 1) * 2f * d;
                 desiredW = Math.max(desiredW, Math.round(measuredTotal));
