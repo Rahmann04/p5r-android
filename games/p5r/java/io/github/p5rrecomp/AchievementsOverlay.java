@@ -463,7 +463,7 @@ final class AchievementsOverlay extends FrameLayout {
 
             String rightBadge = "";
             if (isPinned) {
-                rightBadge = "PIN";
+                rightBadge = t("SEMAT", "PIN");
             } else if (unl) {
                 long ts = isTrophy ? e.trophy.unlockedAt : e.award.unlockedAt;
                 rightBadge = ts > 1 ? formatShortDate(ts) : "";
@@ -1111,7 +1111,7 @@ final class AchievementsOverlay extends FrameLayout {
             previewToast.setContent(
                     t("TROFEO DE ORO", "GOLD TROPHY"),
                     t("Viaje completado", "Journey Completed"),
-                    "GOLD",
+                    t("EMAS", "GOLD"),
                     P5Theme.ACID_YELLOW,
                     false,
                     AchievementsData.EMBLEM_CROWN,
@@ -1896,7 +1896,7 @@ final class AchievementsOverlay extends FrameLayout {
         hcol.setOrientation(LinearLayout.VERTICAL);
 
         TextView badge = new TextView(activity);
-        String badgeStr = isTrophy ? tierTag(e.trophy.tier) : ("THIEVES DEN - " + awardCatTag(e.award.category));
+        String badgeStr = isTrophy ? tierTag(e.trophy.tier) : (t("THIEVES DEN", "THIEVES DEN") + " - " + awardCatTag(e.award.category));
         if (!isTrophy && e.award.pMedals > 0) badgeStr += "   +" + e.award.pMedals + " P";
         badge.setText(badgeStr);
         badge.setTypeface(P5Theme.monoBold());
@@ -2379,10 +2379,10 @@ final class AchievementsOverlay extends FrameLayout {
 
     private String tierTag(int tier) {
         switch (tier) {
-            case AchievementsData.TIER_PLATINUM: return "PLATINUM";
-            case AchievementsData.TIER_GOLD:     return "GOLD";
-            case AchievementsData.TIER_SILVER:   return "SILVER";
-            default:                             return "BRONZE";
+            case AchievementsData.TIER_PLATINUM: return t("PLATINA", "PLATINUM");
+            case AchievementsData.TIER_GOLD:     return t("EMAS", "GOLD");
+            case AchievementsData.TIER_SILVER:   return t("PERAK", "SILVER");
+            default:                             return t("PERUNGGU", "BRONZE");
         }
     }
 
@@ -2392,7 +2392,7 @@ final class AchievementsOverlay extends FrameLayout {
             case TD_CONFIDANTS: return t("CONF.", "CONFIDANT");
             case TD_BATTLE:     return t("COMBATE", "BATTLE");
             case TD_PALACE:     return t("PALACIO", "PALACE");
-            default:            return "AWARD";
+            default:            return t("PENGHARGAAN", "AWARD");
         }
     }
 
