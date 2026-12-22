@@ -282,12 +282,12 @@ final class AchievementsData {
         ensureNoMedia();
         AchievementsData d = new AchievementsData();
         boolean es = "ES".equals(currentLangCode());
-        boolean id = Lang.isIndonesian();
+        boolean isIndonesian = Lang.isIndonesian();
         for (int i = 0; i < TROPHY_COUNT; i++) {
             boolean spoiler = isSpoilerTrophy(i);
             String title = es ? TROPHY_TITLES_ES[i] : TROPHY_TITLES_EN[i];
             String desc = es ? TROPHY_DESCS_ES[i] : TROPHY_DESCS_EN[i];
-            if (id) {
+            if (isIndonesian) {
                 title = Lang.t(TROPHY_TITLES_ES[i], TROPHY_TITLES_EN[i]);
                 desc = Lang.t(TROPHY_DESCS_ES[i], TROPHY_DESCS_EN[i]);
             }
