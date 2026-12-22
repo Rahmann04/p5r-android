@@ -2380,7 +2380,7 @@ final class AchievementsOverlay extends FrameLayout {
     private String tierTag(int tier) {
         switch (tier) {
             case AchievementsData.TIER_PLATINUM: return t("PLATINO", "PLATINUM");
-            case AchievementsData.TIER_GOLD:     return t("EMAS", "GOLD");
+            case AchievementsData.TIER_GOLD:     return t("ORO", "GOLD");
             case AchievementsData.TIER_SILVER:   return t("PLATA", "SILVER");
             default:                             return t("BRONCE", "BRONZE");
         }
