@@ -2398,7 +2398,8 @@ final class AchievementsOverlay extends FrameLayout {
 
     private String formatShortDate(long ts) {
         try {
-            return new SimpleDateFormat("MMM d", Locale.US).format(new Date(ts * 1000L));
+            Locale dateLocale = Lang.isIndonesian() ? new Locale("id") : Locale.US;
+            return new SimpleDateFormat("MMM d", dateLocale).format(new Date(ts * 1000L));
         } catch (Exception e) {
             return "";
         }
