@@ -945,7 +945,6 @@ final class Lang {
         putId("Seventh Palace Cleared", "Istana Ketujuh Ditaklukkan");
         putId("Mementos Depths Cleared", "Kedalaman Mementos Ditaklukkan");
         putId("Every Palace Conquered", "Semua Istana Ditaklukkan");
-        putId("Journey Completed", "Perjalanan Diselesaikan");
         putId("First Persona Awakened", "Persona Pertama Terbangkitkan");
         putId("Team Formed", "Tim Terbentuk");
         putId("First Request Complete", "Permintaan Pertama Diselesaikan");
@@ -1052,13 +1051,8 @@ final class Lang {
         putId("Cannot open game NSP", "Tidak dapat membuka file NSP game");
         putId("Extraction failed", "Ekstraksi gagal");
 
-        putId("GOLD TROPHY", "TROFI EMAS");
         putId("PINNED", "DISEMATKAN");
         putId("UNLOCKED", "TERBUKA");
         putId("prod.keys missing", "File prod.keys belum tersedia");
-        putId("No game NSP selected", "File NSP game belum dipilih");
-        putId("Cannot create achievements folder", "Tidak dapat membuat folder pencapaian");
-        putId("Cannot open game NSP", "Tidak dapat membuka file NSP game");
-        putId("Extraction failed", "Ekstraksi gagal");
     }
 }
