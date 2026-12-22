@@ -68,6 +68,33 @@ final class AchievementTranslations {
         add("Lockpicking Expert", "Ahli Membuka Kunci", "Buka 40 peti harta karun yang terkunci.");
         add("A Thief at Heart", "Pencuri Sejati", "Kumpulkan 150 item dengan memeriksa objek di dalam Istana.");
         add("Disappearing Act", "Aksi Menghilang", "Gunakan Smokescreen atau Hypno Mist untuk kabur dari Shadow setelah ketahuan.");
+
+        // Alternate English names used by some regional releases and award references.
+        add("Black Hole Belly", "Tantangan Perut Raksasa", "Selesaikan tantangan Big Bang Burger hingga tingkat tertinggi.");
+        add("Professor Crossword", "Ahli Teka-Teki", "Selesaikan 15 teka-teki silang di Leblanc.");
+        add("Bathhouse Regular", "Pengunjung Pemandian Yongen", "Kunjungi pemandian Fuji no Yu di Yongen-Jaya sebanyak 15 kali.");
+        add("Phantom Clothes Seller", "Pedagang Barang Bekas", "Kumpulkan 1.000 poin dengan menjual perlengkapan di toko pakaian bekas Kichijoji.");
+        add("Kung Fu Master", "Legenda Tinju Naga", "Maksimalkan latihan di pusat kebugaran Shibuya.");
+        add("Charismatic Laundry", "Ahli Binatu Kelas Dunia", "Cuci 10 jenis perlengkapan kotor yang berbeda di tempat laundry Yongen-Jaya.");
+        add("Maid-loving Master", "Pelanggan Setia Kafe Maid", "Kunjungi kafe maid di Akihabara sebanyak 4 kali.");
+        add("WE LOVE THE ARCADE", "Pecandu ARCADE", "Menangkan hadiah mesin capit di arcade Akihabara sebanyak 5 kali.");
+        add("Countless Masks", "Negosiator", "Rekrut 30 Persona melalui negosiasi yang berhasil.");
+        add("Deadly Gunner", "Penembak Mematikan", "Lakukan Down Shot sebanyak 30 kali.");
+        add("Expert Negotiator", "Diplomat Bayangan", "Lakukan negosiasi dengan Shadow sebanyak 100 kali.");
+        add("Shooting Master", "Penembak Jitu", "Kalahkan 100 musuh menggunakan senjata api.");
+        add("Phantom Bombardment", "Pengebom Phantom", "Kalahkan 100 musuh menggunakan ledakan Shadow Bencana.");
+        add("The Reaper is Reaped", "Sang Penuai Sejati", "Kalahkan Reaper setidaknya 5 kali.");
+        add("Senior in Life", "Senpai dalam Kehidupan", "Kalahkan Jose.");
+        add("Beyond Rehabilitation", "Rehabilitasi Masa Depan", "Kalahkan Caroline dan Justine.");
+        add("Sublime Mask", "Topeng yang Agung", "Naikkan level salah satu Persona Joker hingga level 99.");
+        add("Silent Killer", "Pembunuh Profesional", "Lakukan penyergapan menggunakan Grappling Hook sebanyak 30 kali.");
+        add("The Sneaking One", "Tak Terlihat dalam Bayangan", "Lakukan penyergapan terhadap Shadow sebanyak 50 kali.");
+        add("Fearless Executioner", "Eksekutor Pemberani", "Lakukan fusi Persona sebanyak 20 kali saat Fusion Alarm aktif.");
+        add("Electric Mania", "Penggemar Kursi Listrik", "Dapatkan 10 jenis item berbeda melalui kursi listrik.");
+        add("Boys over Flowers", "Bunga untuk Seorang Anak", "Kumpulkan 1.000 bunga di Mementos untuk Jose.");
+        add("Expert Lockpicker", "Ahli Membuka Kunci", "Buka 40 peti harta karun yang terkunci.");
+        add("Aggressive Searcher", "Pencuri Sejati", "Kumpulkan 150 item dengan memeriksa objek di dalam Istana.");
+        add("Escape Artist", "Aksi Menghilang", "Gunakan Smokescreen atau Hypno Mist untuk kabur dari Shadow setelah ketahuan.");
     }
 
     private static void add(String english, String indonesian, String description) {
