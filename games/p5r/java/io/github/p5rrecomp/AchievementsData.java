@@ -282,15 +282,16 @@ final class AchievementsData {
         ensureNoMedia();
         AchievementsData d = new AchievementsData();
         boolean es = "ES".equals(currentLangCode());
+        boolean id = Lang.isIndonesian();
         for (int i = 0; i < TROPHY_COUNT; i++) {
             boolean spoiler = isSpoilerTrophy(i);
-            d.trophies.add(new TrophyItem(
-                    i,
-                    TROPHY_TIERS[i],
-                    TROPHY_EMBLEMS[i],
-                    spoiler,
-                    es ? TROPHY_TITLES_ES[i] : TROPHY_TITLES_EN[i],
-                    es ? TROPHY_DESCS_ES[i] : TROPHY_DESCS_EN[i]));
+            String title = es ? TROPHY_TITLES_ES[i] : TROPHY_TITLES_EN[i];
+            String desc = es ? TROPHY_DESCS_ES[i] : TROPHY_DESCS_EN[i];
+            if (id) {
+                title = Lang.t(TROPHY_TITLES_ES[i], TROPHY_TITLES_EN[i]);
+                desc = Lang.t(TROPHY_DESCS_ES[i], TROPHY_DESCS_EN[i]);
+            }
+            d.trophies.add(new TrophyItem(i, TROPHY_TIERS[i], TROPHY_EMBLEMS[i], spoiler, title, desc));
         }
 
         // Optional user trophy title/description overrides
