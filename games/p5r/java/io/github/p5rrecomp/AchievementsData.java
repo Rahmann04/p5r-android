@@ -337,6 +337,7 @@ final class AchievementsData {
                         File icon = new File(iconsDir(), String.format(Locale.US, "award_%02d.png", id));
                         String awardName = o.optString("name", "Award #" + (id + 1));
                         String awardDesc = o.optString("desc", "");
+                        // Translate display strings only; keep the extracted game metadata unchanged on disk.
                         if (Lang.isIndonesian()) {
                             awardDesc = AchievementTranslations.description(
                                     awardName, awardDesc);
