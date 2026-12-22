@@ -2454,9 +2454,9 @@ final class P5Views {
     }
 
     static final class AchievementToastView extends View {
-        private String badge = "GOLD TROPHY";
-        private String title = "Journey Completed";
-        private String subtitle = "GOLD";
+        private String badge = Lang.t("TROFEO DE ORO", "GOLD TROPHY");
+        private String title = Lang.t("Viaje completado", "Journey Completed");
+        private String subtitle = Lang.t("ORO", "GOLD");
         private int accentColor = P5Theme.ACID_YELLOW;
         private boolean isThievesDen = false;
         private int emblemKind = 0;
@@ -2869,7 +2869,7 @@ final class P5Views {
     // ---- 18. Fixed-Width Slanted Sort Button (custom 3-bar vector icon, no "v") ----
 
     static final class SlantedSortButton extends View {
-        private String label = "UNLOCKED";
+        private String label = Lang.t("DESBLOQUEADO", "UNLOCKED");
         private boolean pressed = false;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -3289,8 +3289,9 @@ final class P5Views {
             Paint.FontMetrics tagFm = tagPaint.getFontMetrics();
             float tagBase = cy - (tagFm.ascent + tagFm.descent) * 0.5f;
             float x = l + 15f * d;
-            c.drawText("PINNED", x, tagBase, tagPaint);
-            x += tagPaint.measureText("PINNED") + 10f * d;
+            String pinnedLabel = Lang.t("FIJADO", "PINNED");
+            c.drawText(pinnedLabel, x, tagBase, tagPaint);
+            x += tagPaint.measureText(pinnedLabel) + 10f * d;
 
             // Right X unpin button
             float xr = r - 18f * d;
@@ -3471,14 +3472,15 @@ final class P5Views {
             float tagT = t + 11f * d;
             float tagB = tagT + 16f * d;
             tagPaint.setTextSize(8.5f * d);
-            float tw = tagPaint.measureText("PLATINUM") + 14f * d;
+            String platinumLabel = Lang.t("PLATINO", "PLATINUM");
+            float tw = tagPaint.measureText(platinumLabel) + 14f * d;
             P5Theme.setSlantedQuad(tagPath, tx, tagT, tx + tw, tagB, 4f * d, 4f * d);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(PLAT_CYAN);
             c.drawPath(tagPath, paint);
             tagPaint.setColor(P5Theme.INK_BLACK);
             Paint.FontMetrics tagFm = tagPaint.getFontMetrics();
-            c.drawText("PLATINUM", tx + 7f * d, (tagT + tagB) * 0.5f - (tagFm.ascent + tagFm.descent) * 0.5f, tagPaint);
+            c.drawText(platinumLabel, tx + 7f * d, (tagT + tagB) * 0.5f - (tagFm.ascent + tagFm.descent) * 0.5f, tagPaint);
 
             // Right counter
             cntPaint.setTextSize(11.5f * d);
