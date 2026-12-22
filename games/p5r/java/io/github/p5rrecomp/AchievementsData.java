@@ -524,13 +524,13 @@ final class AchievementsData {
      */
     static String extractFromNsp(Context ctx, Uri nspUri, String nspName, File keysFile, File titleKeysFile,
                                  String lang) {
-        if (nspUri == null) return "No game NSP selected";
-        if (keysFile == null || keysFile.length() <= 0) return "prod.keys missing";
+        if (nspUri == null) return Lang.t("No se selecciono ningun NSP del juego", "No game NSP selected");
+        if (keysFile == null || keysFile.length() <= 0) return Lang.t("Falta prod.keys", "prod.keys missing");
         File outDir = achDir();
-        if (!outDir.isDirectory() && !outDir.mkdirs()) return "Cannot create achievements folder";
+        if (!outDir.isDirectory() && !outDir.mkdirs()) return Lang.t("No se puede crear la carpeta de logros", "Cannot create achievements folder");
         int rc;
         try (ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(nspUri, "r")) {
-            if (pfd == null) return "Cannot open game NSP";
+            if (pfd == null) return Lang.t("No se puede abrir el NSP del juego", "Cannot open game NSP");
             String tk = (titleKeysFile != null && titleKeysFile.length() > 0) ? titleKeysFile.getAbsolutePath() : "";
             rc = Importer.extractAchievements(
                     pfd.getFd(),
@@ -540,11 +540,11 @@ final class AchievementsData {
                     outDir.getAbsolutePath(),
                     lang != null ? lang : "EN");
         } catch (Throwable t) {
-            return t.getMessage() != null ? t.getMessage() : "Extraction failed";
+            return t.getMessage() != null ? t.getMessage() : Lang.t("Fallo la extraccion", "Extraction failed");
         }
         if (rc != 0) {
             String err = Importer.error();
-            return (err != null && !err.isEmpty()) ? err : "Extraction failed";
+            return (err != null && !err.isEmpty()) ? err : Lang.t("Fallo la extraccion", "Extraction failed");
         }
         File bin = new File(outDir, "icons_96.bin");
         if (bin.canRead()) {
