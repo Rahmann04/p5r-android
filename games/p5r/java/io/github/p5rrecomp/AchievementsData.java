@@ -282,6 +282,7 @@ final class AchievementsData {
         ensureNoMedia();
         AchievementsData d = new AchievementsData();
         boolean es = "ES".equals(currentLangCode());
+        // Keep the locale flag distinct from achievement IDs parsed below.
         boolean isIndonesian = Lang.isIndonesian();
         for (int i = 0; i < TROPHY_COUNT; i++) {
             boolean spoiler = isSpoilerTrophy(i);
