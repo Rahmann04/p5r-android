@@ -463,7 +463,7 @@ final class AchievementsOverlay extends FrameLayout {
 
             String rightBadge = "";
             if (isPinned) {
-                rightBadge = t("SEMAT", "PIN");
+                rightBadge = t("PIN", "PIN");
             } else if (unl) {
                 long ts = isTrophy ? e.trophy.unlockedAt : e.award.unlockedAt;
                 rightBadge = ts > 1 ? formatShortDate(ts) : "";
@@ -1111,7 +1111,7 @@ final class AchievementsOverlay extends FrameLayout {
             previewToast.setContent(
                     t("TROFEO DE ORO", "GOLD TROPHY"),
                     t("Viaje completado", "Journey Completed"),
-                    t("EMAS", "GOLD"),
+                    t("ORO", "GOLD"),
                     P5Theme.ACID_YELLOW,
                     false,
                     AchievementsData.EMBLEM_CROWN,
@@ -2379,10 +2379,10 @@ final class AchievementsOverlay extends FrameLayout {
 
     private String tierTag(int tier) {
         switch (tier) {
-            case AchievementsData.TIER_PLATINUM: return t("PLATINA", "PLATINUM");
+            case AchievementsData.TIER_PLATINUM: return t("PLATINO", "PLATINUM");
             case AchievementsData.TIER_GOLD:     return t("EMAS", "GOLD");
-            case AchievementsData.TIER_SILVER:   return t("PERAK", "SILVER");
-            default:                             return t("PERUNGGU", "BRONZE");
+            case AchievementsData.TIER_SILVER:   return t("PLATA", "SILVER");
+            default:                             return t("BRONCE", "BRONZE");
         }
     }
 
@@ -2392,7 +2392,7 @@ final class AchievementsOverlay extends FrameLayout {
             case TD_CONFIDANTS: return t("CONF.", "CONFIDANT");
             case TD_BATTLE:     return t("COMBATE", "BATTLE");
             case TD_PALACE:     return t("PALACIO", "PALACE");
-            default:            return t("PENGHARGAAN", "AWARD");
+            default:            return t("PREMIO", "AWARD");
         }
     }
 
