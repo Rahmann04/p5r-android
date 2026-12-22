@@ -3284,12 +3284,21 @@ final class P5Views {
             c.drawPath(poly, paint);
 
             // Left "PINNED" label
-            tagPaint.setTextSize(8.5f * d);
+            float x = l + 15f * d;
+            String pinnedLabel = Lang.t("FIJADO", "PINNED");
+            float pinnedTextSize = 8.5f * d;
+            if (Lang.isIndonesian()) {
+                float pinnedAvail = Math.max(24f * d, r - 42f * d - x - 14f * d);
+                tagPaint.setTextSize(pinnedTextSize);
+                float pinnedMeasured = tagPaint.measureText(pinnedLabel);
+                if (pinnedMeasured > pinnedAvail && pinnedMeasured > 0f) {
+                    pinnedTextSize = Math.max(6.5f * d, pinnedTextSize * pinnedAvail / pinnedMeasured);
+                }
+            }
+            tagPaint.setTextSize(pinnedTextSize);
             tagPaint.setColor(P5Theme.ACID_YELLOW);
             Paint.FontMetrics tagFm = tagPaint.getFontMetrics();
             float tagBase = cy - (tagFm.ascent + tagFm.descent) * 0.5f;
-            float x = l + 15f * d;
-            String pinnedLabel = Lang.t("FIJADO", "PINNED");
             c.drawText(pinnedLabel, x, tagBase, tagPaint);
             x += tagPaint.measureText(pinnedLabel) + 10f * d;
 
@@ -3471,8 +3480,17 @@ final class P5Views {
             // Skewed PLATINUM tag
             float tagT = t + 11f * d;
             float tagB = tagT + 16f * d;
-            tagPaint.setTextSize(8.5f * d);
             String platinumLabel = Lang.t("PLATINO", "PLATINUM");
+            float platinumTextSize = 8.5f * d;
+            tagPaint.setTextSize(platinumTextSize);
+            if (Lang.isIndonesian()) {
+                float maxTagWidth = Math.max(42f * d, tr - tx - 58f * d);
+                float measuredTag = tagPaint.measureText(platinumLabel) + 14f * d;
+                if (measuredTag > maxTagWidth && measuredTag > 0f) {
+                    platinumTextSize = Math.max(6.2f * d, platinumTextSize * (maxTagWidth - 14f * d) / Math.max(1f, measuredTag - 14f * d));
+                    tagPaint.setTextSize(platinumTextSize);
+                }
+            }
             float tw = tagPaint.measureText(platinumLabel) + 14f * d;
             P5Theme.setSlantedQuad(tagPath, tx, tagT, tx + tw, tagB, 4f * d, 4f * d);
             paint.setStyle(Paint.Style.FILL);
@@ -3736,7 +3754,16 @@ final class P5Views {
             float chipT = b - 19f * d;
             float chipB = b - 6.5f * d;
             float chipCy = (chipT + chipB) * 0.5f;
-            chipPaint.setTextSize(9.2f * d);
+            float chipTextSize = 9.2f * d;
+            chipPaint.setTextSize(chipTextSize);
+            if (Lang.isIndonesian()) {
+                float chipMaxWidth = Math.max(34f * d, Math.min(textW * 0.42f, textW - 20f * d));
+                float measuredChip = chipPaint.measureText(chipLabel) + 10f * d;
+                if (measuredChip > chipMaxWidth && measuredChip > 0f) {
+                    chipTextSize = Math.max(6.5f * d, chipTextSize * (chipMaxWidth - 10f * d) / Math.max(1f, measuredChip - 10f * d));
+                    chipPaint.setTextSize(chipTextSize);
+                }
+            }
             float cw = chipPaint.measureText(chipLabel) + 10f * d;
             P5Theme.setSlantedQuad(chipPath, tx, chipT, tx + cw, chipB, 3f * d, 3f * d);
             paint.setStyle(Paint.Style.FILL);
