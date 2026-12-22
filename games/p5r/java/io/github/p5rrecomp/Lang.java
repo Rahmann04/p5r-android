@@ -1052,5 +1052,8 @@ final class Lang {
         putId("Cannot open game NSP", "Tidak dapat membuka file NSP game");
         putId("Extraction failed", "Ekstraksi gagal");
 
+        putId("GOLD TROPHY", "TROFI EMAS");
+        putId("PINNED", "DISEMATKAN");
+        putId("UNLOCKED", "TERBUKA");
     }
 }
