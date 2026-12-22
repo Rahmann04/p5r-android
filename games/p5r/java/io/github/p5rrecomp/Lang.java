@@ -1055,5 +1055,10 @@ final class Lang {
         putId("GOLD TROPHY", "TROFI EMAS");
         putId("PINNED", "DISEMATKAN");
         putId("UNLOCKED", "TERBUKA");
+        putId("prod.keys missing", "File prod.keys belum tersedia");
+        putId("No game NSP selected", "File NSP game belum dipilih");
+        putId("Cannot create achievements folder", "Tidak dapat membuat folder pencapaian");
+        putId("Cannot open game NSP", "Tidak dapat membuka file NSP game");
+        putId("Extraction failed", "Ekstraksi gagal");
     }
 }
