@@ -335,14 +335,21 @@ final class AchievementsData {
                         int cat = o.optInt("cat", -1);
                         if (id < 0 || id == UNUSED_AWARD_ID || cat < 0) continue;
                         File icon = new File(iconsDir(), String.format(Locale.US, "award_%02d.png", id));
+                        String awardName = o.optString("name", "Award #" + (id + 1));
+                        String awardDesc = o.optString("desc", "");
+                        if (Lang.isIndonesian()) {
+                            awardDesc = AchievementTranslations.description(
+                                    awardName, awardDesc);
+                            awardName = AchievementTranslations.name(awardName);
+                        }
                         AwardItem a = new AwardItem(
                                 id,
                                 cat,
                                 o.optInt("typ", 0),
                                 o.optInt("pmed", 0),
                                 o.optInt("goal", 1),
-                                o.optString("name", "Award #" + (id + 1)),
-                                o.optString("desc", ""),
+                                awardName,
+                                awardDesc,
                                 icon.canRead() ? icon : null);
                         d.awards.add(a);
                         awardMap.put(id, a);
