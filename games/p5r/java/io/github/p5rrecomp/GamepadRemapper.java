@@ -83,6 +83,13 @@ final class GamepadRemapper {
             "Cruceta Arriba", "Cruceta Abajo", "Cruceta Izquierda", "Cruceta Derecha"
     };
 
+    private static final String[] ACTION_LABELS_ID = {
+            "A - Konfirmasi / Interaksi", "B - Kembali / Batal", "X - Menu / Serbu", "Y - Spesial / Persona",
+            "L - Bumper Kiri", "R - Bumper Kanan", "ZL - Mata Ketiga / Pemicu", "ZR - Tembak / Pemicu",
+            "+ (Mulai / Jeda)", "- (Pilih / Bantuan)", "L3 - Tekan Stik Kiri", "R3 - Tekan Stik Kanan",
+            "D-Pad Atas", "D-Pad Bawah", "D-Pad Kiri", "D-Pad Kanan"
+    };
+
     interface Callback {
         void onApply(Map<String, String> updates);
     }
@@ -206,20 +213,26 @@ final class GamepadRemapper {
     }
 
     static String formatShortcut(String val, String defVal, boolean spanish) {
+        return formatShortcut(val, defVal, spanish, false);
+    }
+
+    static String formatShortcut(String val, String defVal, boolean spanish, boolean indonesian) {
         int[] sc = parseShortcut(val, defVal);
-        if (sc[0] <= 0) return spanish ? "DESACTIVADO" : "OFF";
+        if (sc[0] <= 0) return indonesian ? "MATI" : (spanish ? "DESACTIVADO" : "OFF");
         if (sc[1] > 0) return keyName(sc[0]) + " + " + keyName(sc[1]);
         return keyName(sc[0]);
     }
 
     static String formatSummary(Map<String, String> config, boolean spanish) {
-        String qm = formatShortcut(config.get(KEY_SHORTCUT_QM), DEFAULT_QM, spanish);
-        String shot = formatShortcut(config.get(KEY_SHORTCUT_SHOT), DEFAULT_SHOT, spanish);
+        String launcherLang = config.get("launcher_language");
+        boolean indonesian = launcherLang != null && launcherLang.toLowerCase(Locale.ROOT).startsWith("id");
+        String qm = formatShortcut(config.get(KEY_SHORTCUT_QM), DEFAULT_QM, spanish, indonesian);
+        String shot = formatShortcut(config.get(KEY_SHORTCUT_SHOT), DEFAULT_SHOT, spanish, indonesian);
         String customMap = config.get(KEY_MAP);
         boolean hasCustom = customMap != null && !customMap.trim().isEmpty();
-        String base = (spanish ? "Menu: " : "Quick Menu: ") + qm
-                + (spanish ? " | Captura: " : " | Shot: ") + shot;
-        if (hasCustom) base += spanish ? " | Mapa personalizado" : " | Custom map";
+        String base = (indonesian ? "Menu Cepat: " : (spanish ? "Menu: " : "Quick Menu: ")) + qm
+                + (indonesian ? " | Screenshot: " : (spanish ? " | Captura: " : " | Shot: ")) + shot;
+        if (hasCustom) base += indonesian ? " | Pemetaan kustom" : (spanish ? " | Mapa personalizado" : " | Custom map");
         return base;
     }
 
@@ -271,6 +284,7 @@ final class GamepadRemapper {
     private static final class RemapperSession {
         private final Activity act;
         private final boolean spanish;
+        private final boolean indonesian;
         private final boolean xboxLayout;
         private final Callback cb;
 
@@ -314,6 +328,8 @@ final class GamepadRemapper {
         RemapperSession(Activity act, Map<String, String> config, boolean spanish, Callback cb) {
             this.act = act;
             this.spanish = spanish;
+            String launcherLang = config.get("launcher_language");
+            this.indonesian = launcherLang != null && launcherLang.toLowerCase(Locale.ROOT).startsWith("id");
             this.cb = cb;
             this.xboxLayout = "1".equals(config.get("NX_GAMEPAD_LAYOUT"));
             this.codes = parseMap(config.get(KEY_MAP), xboxLayout);
@@ -323,7 +339,7 @@ final class GamepadRemapper {
         }
 
         private String t(String es, String en) {
-            return spanish ? es : en;
+            return indonesian ? Lang.t(es, en) : (spanish ? es : en);
         }
 
         private int dp(float v) {
@@ -716,7 +732,7 @@ final class GamepadRemapper {
                     else if (i == 12) addCategoryHeader(t("CRUCETA DIRECCIONAL", "D-PAD"));
 
                     final int idx = i;
-                    String label = spanish ? ACTION_LABELS_ES[i] : ACTION_LABELS_EN[i];
+                    String label = indonesian ? ACTION_LABELS_ID[i] : (spanish ? ACTION_LABELS_ES[i] : ACTION_LABELS_EN[i]);
                     P5BindRowView row = new P5BindRowView(act, SHORT_TAGS[i], label, keyName(codes[i]), false);
                     row.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -740,7 +756,7 @@ final class GamepadRemapper {
                 P5BindRowView qmRow = new P5BindRowView(
                         act, "QM",
                         t("Abrir / Cerrar Menu Rapido", "Toggle Quick Menu"),
-                        formatShortcut(serializeShortcut(qmSc[0], qmSc[1]), DEFAULT_QM, spanish),
+                        formatShortcut(serializeShortcut(qmSc[0], qmSc[1]), DEFAULT_QM, spanish, indonesian),
                         true);
                 qmRow.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -760,7 +776,7 @@ final class GamepadRemapper {
                 P5BindRowView shotRow = new P5BindRowView(
                         act, "CAM",
                         t("Guardar captura de pantalla", "Capture Screenshot"),
-                        formatShortcut(serializeShortcut(shotSc[0], shotSc[1]), DEFAULT_SHOT, spanish),
+                        formatShortcut(serializeShortcut(shotSc[0], shotSc[1]), DEFAULT_SHOT, spanish, indonesian),
                         true);
                 shotRow.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -863,7 +879,7 @@ final class GamepadRemapper {
                         "Press a controller button, or hold 2 buttons together to bind a chord."));
                 captureDisableBtn.setVisibility(View.VISIBLE);
             } else {
-                captureTargetTv.setText((spanish ? ACTION_LABELS_ES[targetIdx] : ACTION_LABELS_EN[targetIdx])
+                captureTargetTv.setText((indonesian ? ACTION_LABELS_ID[targetIdx] : (spanish ? ACTION_LABELS_ES[targetIdx] : ACTION_LABELS_EN[targetIdx]))
                         .toUpperCase(Locale.ROOT));
                 captureHintTv.setText(t(
                         "Pulsa cualquier boton, gatillo o direccion en tu mando fisico...",
@@ -1578,7 +1594,7 @@ final class GamepadRemapper {
                     drawBlueprintComboLink(c, idxA, idxB);
                 }
                 drawBottomCalloutTag(c, shortcutLabel + "  ->  "
-                        + formatShortcut(serializeShortcut(activeShortcut[0], activeShortcut[1]), "", spanish));
+                        + formatShortcut(serializeShortcut(activeShortcut[0], activeShortcut[1]), "", spanish, indonesian));
             } else if (selectedAction >= 0 && selectedAction < ACTIONS.length) {
                 drawBottomCalloutTag(c, ACTIONS[selectedAction] + "  ->  " + keyName(mappedCodes[selectedAction]));
             }
