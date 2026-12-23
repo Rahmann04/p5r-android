@@ -823,9 +823,9 @@ final class GamepadRemapper {
                 }
             } else {
                 if (shortcutRows.size() >= 2) {
-                    shortcutRows.get(0).setValue(formatShortcut(serializeShortcut(qmSc[0], qmSc[1]), DEFAULT_QM, spanish));
+                    shortcutRows.get(0).setValue(formatShortcut(serializeShortcut(qmSc[0], qmSc[1]), DEFAULT_QM, spanish, indonesian));
                     shortcutRows.get(0).setSelectedState(selectedScIdx == 0);
-                    shortcutRows.get(1).setValue(formatShortcut(serializeShortcut(shotSc[0], shotSc[1]), DEFAULT_SHOT, spanish));
+                    shortcutRows.get(1).setValue(formatShortcut(serializeShortcut(shotSc[0], shotSc[1]), DEFAULT_SHOT, spanish, indonesian));
                     shortcutRows.get(1).setSelectedState(selectedScIdx == 1);
                 }
             }
