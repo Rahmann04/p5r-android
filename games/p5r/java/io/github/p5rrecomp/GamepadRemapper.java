@@ -834,7 +834,7 @@ final class GamepadRemapper {
                 String scName = (activeTab == 1)
                         ? (selectedScIdx == 0 ? t("MENU RAPIDO", "QUICK MENU") : t("CAPTURA", "SCREENSHOT"))
                         : "";
-                blueprint.updateState(codes, activeTab == 0 ? selectedBtnIdx : -1, sc, scName, spanish);
+                blueprint.updateState(codes, activeTab == 0 ? selectedBtnIdx : -1, sc, scName, spanish, indonesian);
             }
         }
 
@@ -1411,6 +1411,7 @@ final class GamepadRemapper {
         private int[] activeShortcut = null;
         private String shortcutLabel = "";
         private boolean spanish = false;
+        private boolean indonesian = false;
 
         private float lastCx = 0f, lastCy = 0f, lastSc = 1f;
 
@@ -1432,12 +1433,13 @@ final class GamepadRemapper {
             buildDpadCross(dpadCrossPath);
         }
 
-        void updateState(int[] codes, int selAction, int[] shortcut, String scLabel, boolean es) {
+        void updateState(int[] codes, int selAction, int[] shortcut, String scLabel, boolean es, boolean id) {
             this.mappedCodes = codes;
             this.selectedAction = selAction;
             this.activeShortcut = shortcut;
             this.shortcutLabel = scLabel != null ? scLabel : "";
             this.spanish = es;
+            this.indonesian = id;
             invalidate();
         }
 
