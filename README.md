@@ -70,6 +70,8 @@ untested. Reports are welcome (see [Reporting problems](#reporting-problems)).
 
 **Upstream v1.0.0 additions:** built-in Achievements and Thieves Den tracking (53 trophies and 44 awards), unlock notifications, native crowd-density control, and updated Vulkan, graphics, and audio paths. This fork retains its Mod Manager and other fork-only launcher features.
 
+**Chakeyy v1.2.0 renderer and control updates integrated:** pre-HUD 3D upscaling (including SGSR, FSR 1.0 and CAS) with native-resolution 2D UI, expanded Vulkan/NVN draw and descriptor optimizations, 12 color profiles, in-game PNG screenshots with optional HUD hiding, controller remapping and configurable screenshot/Quick Menu chords, plus touch-layout and Quick Menu updates. These are source integrations; device-level performance and visual verification are still pending.
+
 What works: the menus, films (hardware VP9), sound, cutscenes in sync, battles, saving and loading, 30 or 60 fps cap,
 touch controls (movable) and game controllers, the text language of your choice.
 

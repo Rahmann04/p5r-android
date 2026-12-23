@@ -74,6 +74,11 @@ jobs:
           chmod +x android/build_apk.sh
           bash android/build_apk.sh --game p5r --nce --release
 
+      - name: Clean up release keystore
+        if: always()
+        run: |
+          rm -f android/keystore/release.keystore
+
       - name: Prepare APK Output
         id: prep
         run: |

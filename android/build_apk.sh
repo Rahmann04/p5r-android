@@ -181,18 +181,30 @@ fi
 "$bt/zipalign" -f -p 4 "$out/base.apk" "$out/aligned.apk"
 
 if [ "$release" = 1 ]; then
-    keystore="${ANDROID_KEYSTORE:-$root/android/keystore/release.keystore}"
-    key_alias="${ANDROID_KEY_ALIAS:-}"
+    keystore="${ANDROID_KEYSTORE:-${NX_KEYSTORE_PATH:-$root/android/keystore/release.keystore}}"
+    key_alias="${ANDROID_KEY_ALIAS:-${NX_KEY_ALIAS:-}}"
+    store_password="${ANDROID_KEYSTORE_PASSWORD:-${NX_KEYSTORE_PASS:-}}"
+    private_key_password="${ANDROID_KEY_PASSWORD:-${NX_KEY_PASS:-$store_password}}"
     if [ ! -f "$keystore" ]; then
         echo "ERROR: release keystore not found: $keystore" >&2
         exit 1
     fi
-    if [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "$key_alias" ] || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
-        echo "ERROR: set ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for --release." >&2
+    if [ -z "$store_password" ] || [ -z "$key_alias" ] || [ -z "$private_key_password" ]; then
+        echo "ERROR: set release keystore password, alias, and key password (ANDROID_* or NX_* variables)." >&2
         exit 1
     fi
-    ks_pass="env:ANDROID_KEYSTORE_PASSWORD"
-    key_pass="env:ANDROID_KEY_PASSWORD"
+    if [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+        ks_pass="env:ANDROID_KEYSTORE_PASSWORD"
+    else
+        ks_pass="env:NX_KEYSTORE_PASS"
+    fi
+    if [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+        key_pass="env:ANDROID_KEY_PASSWORD"
+    elif [ -n "${NX_KEY_PASS:-}" ]; then
+        key_pass="env:NX_KEY_PASS"
+    else
+        key_pass="$ks_pass"
+    fi
 else
     keystore="$HOME/.android/debug.keystore"
     key_alias="androiddebugkey"
@@ -207,7 +219,7 @@ fi
 
 "$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" --ks-pass "$ks_pass" --key-pass "$key_pass" \
     --out "$out/${game}.apk" "$out/aligned.apk"
-"$bt/apksigner" verify "$out/${game}.apk"
+"$bt/apksigner" verify --print-certs "$out/${game}.apk"
 
 echo "APK: $out/${game}.apk ($(du -h "$out/${game}.apk" | cut -f1))"
 

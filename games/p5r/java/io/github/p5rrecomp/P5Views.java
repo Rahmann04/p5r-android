@@ -314,6 +314,9 @@ final class P5Views {
                 labelSize = Math.max(11.5f * d, labelSize * (availLabelW / measuredLabelW));
                 textPaint.setTextSize(labelSize);
             }
+            float finalLabelW = textPaint.measureText(label);
+            textPaint.setTextScaleX(finalLabelW > availLabelW && finalLabelW > 0f
+                    ? availLabelW / finalLabelW : 1f);
             textPaint.setTextAlign(Paint.Align.LEFT);
             textPaint.setColor(active ? P5Theme.INK_BLACK : P5Theme.PAPER_WHITE);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -322,6 +325,7 @@ final class P5Views {
 
             // Optional compact right index tag ("01", "02"...)
             if (subTag != null && !subTag.isEmpty()) {
+                textPaint.setTextScaleX(1f);
                 textPaint.setTextSize(10f * d);
                 textPaint.setTextAlign(Paint.Align.RIGHT);
                 textPaint.setColor(active ? P5Theme.P5_RED : P5Theme.MUTED_TEXT);
@@ -568,6 +572,10 @@ final class P5Views {
                 }
             }
             textPaint.setTextSize(labelSize);
+            float finalTextW = textPaint.measureText(displayText);
+            float finalTextAvail = Math.max(24f * d, (r - l) - (primary ? 34f : 24f) * d);
+            textPaint.setTextScaleX(finalTextW > finalTextAvail && finalTextW > 0f
+                    ? finalTextAvail / finalTextW : 1f);
             textPaint.setColor(txtColor);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float base = (t + b) * 0.5f - (fm.ascent + fm.descent) * 0.5f;
@@ -738,6 +746,7 @@ final class P5Views {
 
                     // Compact label
                     String txt = labels[i];
+                    textPaint.setTextScaleX(1f);
                     float ts = (labels.length >= 5 ? 11.5f : 12.5f) * d;
                     textPaint.setTextSize(ts);
                     if (Lang.isIndonesian()) {
@@ -748,6 +757,10 @@ final class P5Views {
                             textPaint.setTextSize(ts);
                         }
                     }
+                    float finalSegmentTextW = textPaint.measureText(txt);
+                    float segmentTextAvail = Math.max(18f * d, segW - 14f * d);
+                    textPaint.setTextScaleX(finalSegmentTextW > segmentTextAvail && finalSegmentTextW > 0f
+                            ? segmentTextAvail / finalSegmentTextW : 1f);
                     textPaint.setColor(act ? P5Theme.PAPER_WHITE : P5Theme.MUTED_TEXT);
                     Paint.FontMetrics fm = textPaint.getFontMetrics();
                     float base = h * 0.5f - (fm.ascent + fm.descent) * 0.5f;
@@ -1096,6 +1109,9 @@ final class P5Views {
                 titleSize = Math.max(13f * d, titleSize * (availW / measured));
                 textPaint.setTextSize(titleSize);
             }
+            float finalTitleW = textPaint.measureText(upper);
+            textPaint.setTextScaleX(finalTitleW > availW && finalTitleW > 0f
+                    ? availW / finalTitleW : 1f);
             textPaint.setTextAlign(Paint.Align.LEFT);
             textPaint.setColor(P5Theme.PAPER_WHITE);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
@@ -1104,6 +1120,7 @@ final class P5Views {
 
             // Subtitle on right
             if (subtitle != null && !subtitle.isEmpty()) {
+                textPaint.setTextScaleX(1f);
                 textPaint.setTypeface(P5Theme.monoBold());
                 textPaint.setTextSize(10.5f * d);
                 textPaint.setTextAlign(Paint.Align.RIGHT);
