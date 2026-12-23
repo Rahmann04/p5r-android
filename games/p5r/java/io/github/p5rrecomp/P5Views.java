@@ -325,6 +325,7 @@ final class P5Views {
 
             // Optional compact right index tag ("01", "02"...)
             if (subTag != null && !subTag.isEmpty()) {
+                textPaint.setTextScaleX(1f);
                 textPaint.setTextSize(10f * d);
                 textPaint.setTextAlign(Paint.Align.RIGHT);
                 textPaint.setColor(active ? P5Theme.P5_RED : P5Theme.MUTED_TEXT);
@@ -745,6 +746,7 @@ final class P5Views {
 
                     // Compact label
                     String txt = labels[i];
+                    textPaint.setTextScaleX(1f);
                     float ts = (labels.length >= 5 ? 11.5f : 12.5f) * d;
                     textPaint.setTextSize(ts);
                     if (Lang.isIndonesian()) {
@@ -1118,6 +1120,7 @@ final class P5Views {
 
             // Subtitle on right
             if (subtitle != null && !subtitle.isEmpty()) {
+                textPaint.setTextScaleX(1f);
                 textPaint.setTypeface(P5Theme.monoBold());
                 textPaint.setTextSize(10.5f * d);
                 textPaint.setTextAlign(Paint.Align.RIGHT);
