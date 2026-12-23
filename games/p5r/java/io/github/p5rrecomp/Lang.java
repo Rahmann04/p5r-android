@@ -1095,5 +1095,26 @@ final class Lang {
         putId("NOIR Red", "Noir Merah");
         putId("DUOTONE Ink", "Tinta Duotone");
         putId("TRINITRON CRT", "Trinitron CRT");
+        // Additional Indonesian strings for v1.2.0 launcher sub-panels and remapper guidance.
+        putId("Overlay Appearance", "Tampilan Overlay");
+        putId("CUSTOMIZE", "SESUAIKAN");
+        putId("Popup Style & Sound", "Gaya dan Suara Notifikasi");
+        putId("Touch Appearance", "Tampilan Kontrol Sentuh");
+        putId("Stick, Camera & Vibration", "Stik, Kamera, dan Getaran");
+        putId("Darts Motion Controls", "Kontrol Gerak Darts");
+        putId("Controller Remapper & Shortcuts", "Pemetaan Kontroler dan Pintasan");
+        putId("REMAP", "PETAKAN ULANG");
+        putId("REMAP PAD", "PETAKAN KONTROLER");
+        putId("SFX Off", "Efek Suara Mati");
+        putId("Invisible", "Tidak Terlihat");
+        putId("Visible", "Terlihat");
+        putId("Smooth", "Halus");
+        putId("Raw", "Langsung");
+        putId("Stick ", "Stik ");
+        putId("Cam ", "Kamera ");
+        putId("Vib ", "Getaran ");
+        putId("Tip: For a 2-button chord (e.g. SELECT + R1), hold the first button then press the second. For a single button (e.g. SHARE), press and release it.\nScreenshots are saved directly to Pictures/Persona 5 Royal.", "Untuk kombinasi dua tombol (misalnya SELECT + R1), tahan tombol pertama lalu tekan tombol kedua. Untuk satu tombol (misalnya SHARE), tekan lalu lepaskan.\nScreenshot disimpan langsung ke Pictures/Persona 5 Royal.");
+        putId("Press a controller button, or hold 2 buttons together to bind a chord.", "Tekan tombol kontroler, atau tahan dua tombol bersamaan untuk menetapkan kombinasi.");
+        putId("Press any button, trigger, or D-pad direction on your physical controller...", "Tekan tombol, pemicu, atau arah D-pad apa pun pada kontroler fisik...");
     }
 }
