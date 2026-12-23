@@ -1054,5 +1054,46 @@ final class Lang {
         putId("PINNED", "DISEMATKAN");
         putId("UNLOCKED", "TERBUKA");
         putId("prod.keys missing", "File prod.keys belum tersedia");
+        // Chakeyy v1.2.0: Indonesian strings for SGSR, screenshots, and controller remapping.
+        putId("CAS is lightweight; FSR 1.0 improves low resolutions; SGSR is tuned for 540p/720p", "CAS ringan; FSR 1.0 meningkatkan resolusi rendah; SGSR dioptimalkan untuk 540p/720p");
+        putId("On-Screen Screenshot Button", "Tombol Screenshot di Layar");
+        putId("Adds a movable camera button (customize in Edit Layout); saves PNGs to Pictures/Persona 5 Royal", "Menambahkan tombol kamera yang dapat dipindahkan melalui Atur Tata Letak; screenshot PNG disimpan ke Pictures/Persona 5 Royal");
+        putId("Include FPS in Screenshots", "Sertakan FPS dalam Screenshot");
+        putId("Includes the active FPS performance counter inside saved screenshots", "Menyertakan penghitung FPS yang sedang aktif di dalam screenshot");
+        putId("Hide HUD in Screenshots", "Sembunyikan HUD dalam Screenshot");
+        putId("Captures only the 3D world without the 2D HUD (auto-falls back on 2D/menu screens)", "Hanya menangkap dunia 3D tanpa HUD 2D (otomatis kembali normal pada layar 2D/menu)");
+        putId("Upscale / Sharpen", "Upscaling / Penajaman");
+        putId("Sharpen Strength", "Intensitas Penajaman");
+        putId("Screenshot HUD", "HUD Screenshot");
+        putId("CONTROLLER REMAPPER", "PEMETAAN KONTROLER");
+        putId("01 BUTTONS", "01 TOMBOL");
+        putId("02 SHORTCUTS", "02 PINTASAN");
+        putId("RESET DEFAULTS", "PULIHKAN DEFAULT");
+        putId("Tap a button or press A to rebind", "Ketuk tombol atau tekan A untuk menetapkan ulang");
+        putId("AWAITING INPUT", "MENUNGGU INPUT");
+        putId("DISABLE", "NONAKTIFKAN");
+        putId("FACE BUTTONS", "TOMBOL AKSI");
+        putId("SHOULDERS & TRIGGERS", "BUMPER & PEMICU");
+        putId("SYSTEM & STICKS", "SISTEM & STIK");
+        putId("D-PAD", "TOMBOL ARAH");
+        putId("APP SHORTCUTS (SINGLE BUTTON OR 2-BUTTON CHORD)", "PINTASAN APLIKASI (SATU TOMBOL ATAU KOMBINASI DUA TOMBOL)");
+        putId("Toggle Quick Menu", "Buka/Tutup Menu Cepat");
+        putId("Capture Screenshot", "Ambil Screenshot");
+        putId("CUSTOM MAP", "PEMETAAN KUSTOM");
+        putId("SCREENSHOT", "SCREENSHOT");
+        putId("HOLDING: ", "MENAHAN: ");
+        putId("Quick Menu: ", "Menu Cepat: ");
+        putId(" | Shot: ", " | Screenshot: ");
+        putId(" | Custom map", " | Pemetaan kustom");
+        putId("OLED True Black", "OLED Hitam Pekat");
+        putId("NATURAL sRGB", "sRGB Alami");
+        putId("P4G Golden", "P4G Emas");
+        putId("P3R Reload", "P3R Reload");
+        putId("SHINKAI Daylight", "Shinkai Siang");
+        putId("NEON Cyber", "Neon Siber");
+        putId("FILM 35mm", "Film 35mm");
+        putId("NOIR Red", "Noir Merah");
+        putId("DUOTONE Ink", "Tinta Duotone");
+        putId("TRINITRON CRT", "Trinitron CRT");
     }
 }
