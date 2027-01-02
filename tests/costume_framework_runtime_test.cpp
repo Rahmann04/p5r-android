@@ -29,7 +29,7 @@ int main() {
     const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
     touch(model);
     const fs::path config = model.parent_path() / "config.yaml";
-    { std::ofstream out(config); out << "character_assets: slot_1\\n"; }
+    { std::ofstream out(config); out << "character_assets: slot_1\n"; }
 
     initialize_from_mod_roots({root});
     const std::shared_ptr<const Registry> first = runtime_registry();
