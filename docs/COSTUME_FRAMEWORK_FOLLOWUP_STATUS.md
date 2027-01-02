@@ -576,3 +576,26 @@ and save/load consumers, character-aware cut-in/GUI/BCD redirection, music
 activation, and description BMD consumer remain separate tasks. Do not treat
 the Equip/ItemList UI constructors or the boolean item predicate as proof of
 those missing APIs.
+
+
+## Native cut-in asset redirection
+
+Run 9 identifies `FUN_7100558260` (`main+0x558260`) as the player cut-in
+state machine. Its state pointer is at `manager+0x48`; the player/enemy
+discriminator is at `state+0x30`, and the battle-character ID is at
+`state+0x32`. For the player branch it builds
+`battle/cutin/bct_p_bc%04d.dds` and passes that path to
+`FUN_7100FB4710` (`main+0xFB4710`), whose first argument is the path buffer.
+
+The Android port now scopes that character ID in thread-local state while the
+original cut-in state machine executes. The path-loader hook only redirects
+player cut-in DDS requests made inside that scope. It resolves the equipped
+character's PC-compatible `battle_cutin.dds` named payload and replaces the
+path with the costume-relative virtual path already present in the generated
+CRI overlay CPK. Enemy cut-ins and all unrelated file requests retain their
+original paths. The path buffer is read/written through guest-memory accessors,
+and replacement is rejected if it would exceed the original 1 KiB buffer.
+
+This adapts the PC `CharacterAssetsHook` Cutin behavior at a concrete ARM64
+path-loader boundary. It has not been compiled or validated in-game. GUI,
+Futaba Skill/Goodbye BCD, and music/BMD integrations remain separate.

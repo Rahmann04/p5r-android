@@ -94,6 +94,9 @@ uint64_t g_interval_setter = 0;  // the original setter (call(c, it))
 uint64_t g_main_base = 0;
 uint64_t g_itemtbl_parser = 0;  // main+0x89ff30, ITEM.TBL parser trampoline
 uint64_t g_item_name_getter = 0;  // main+0x88bfa0, NAME.TBL item-name lookup trampoline
+uint64_t g_cutin_state_machine = 0;  // main+0x558260, player cut-in resource state machine
+uint64_t g_cutin_texture_loader = 0;  // main+0xfb4710, path-based cut-in texture loader
+thread_local uint32_t g_cutin_character_id = 0;
 uint64_t g_model_path_formatter = 0;  // main+0xe22b30, native model path formatter trampoline
 uint64_t g_gap_path_formatters[3]{};  // main+0xe05fd0/e05ed0/e060d0
 std::atomic<uint8_t> g_virtual_outfits_state{0};  // 0=not started, 1=installing, 2=installed
@@ -528,6 +531,61 @@ void costume_item_name_hook(CPU& c) {
         }
     }
     call(c, g_item_name_getter);
+}
+
+// The cut-in state carries the battle character ID at state+0x32 and the
+// player/enemy discriminator at state+0x30. Keep that context only while the
+// original state machine synchronously requests its texture file.
+void cutin_state_machine_hook(CPU& c) {
+    const uint64_t manager = c.x[0];
+    const uint64_t state = manager ? ld<uint64_t>(manager + 0x48) : 0;
+    const uint16_t side = state ? ld<uint16_t>(state + 0x30) : 0;
+    const uint16_t character_id = state ? ld<uint16_t>(state + 0x32) : 0;
+    const uint32_t previous_character = g_cutin_character_id;
+    if (side == 1 && character_id >= 1 &&
+        character_id <= p5r::costumes::Registry::kCharactersPerSet)
+        g_cutin_character_id = character_id;
+
+    call(c, g_cutin_state_machine);
+    g_cutin_character_id = previous_character;
+}
+
+bool read_guest_path(uint64_t address, std::string& path, size_t capacity) {
+    if (!address || capacity == 0) return false;
+    path.clear();
+    path.reserve(128);
+    for (size_t i = 0; i < capacity; ++i) {
+        const char ch = static_cast<char>(ld<uint8_t>(address + i));
+        if (!ch) return true;
+        path.push_back(ch);
+    }
+    path.clear();
+    return false;
+}
+
+void cutin_texture_file_hook(CPU& c) {
+    const uint64_t path_address = c.x[0];
+    const uint32_t character_id = g_cutin_character_id;
+    if (character_id >= 1 &&
+        character_id <= p5r::costumes::Registry::kCharactersPerSet) {
+        std::string original_path;
+        if (read_guest_path(path_address, original_path, 1024) &&
+            original_path.rfind("battle/cutin/bct_p_bc", 0) == 0 &&
+            original_path.size() >= 4 &&
+            original_path.compare(original_path.size() - 4, 4, ".dds") == 0) {
+            const auto character = static_cast<p5r::costumes::Character>(character_id);
+            const uint16_t equipped = p5r::costumes::observed_equipped_costume(character);
+            if (const auto asset = p5r::costumes::resolve_equipped_asset_binding(
+                    character, equipped, "battle_cutin.dds")) {
+                const std::string& virtual_path = asset->virtual_path;
+                if (!virtual_path.empty() && virtual_path.size() < 1024) {
+                    for (size_t i = 0; i <= virtual_path.size(); ++i)
+                        st<uint8_t>(path_address + i, static_cast<uint8_t>(virtual_path[i]));
+                }
+            }
+        }
+    }
+    call(c, g_cutin_texture_loader);
 }
 
 // MountRom invokes the mod-roots callback on the guest thread after releasing the HLE FS lock.
@@ -985,6 +1043,8 @@ void game::after_init() {
         // Costume table integration must not depend on the optional frame-pacing hook.
         g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
         g_item_name_getter = hook_function(m->base + 0x88bfa0, costume_item_name_hook);
+        g_cutin_state_machine = hook_function(m->base + 0x558260, cutin_state_machine_hook);
+        g_cutin_texture_loader = hook_function(m->base + 0xfb4710, cutin_texture_file_hook);
         g_model_path_formatter = hook_function(m->base + 0xe22b30, costume_model_path_hook);
         g_gap_path_formatters[0] = hook_function(m->base + 0xe05fd0, gap_path_formatter_0);
         g_gap_path_formatters[1] = hook_function(m->base + 0xe05ed0, gap_path_formatter_1);
@@ -995,6 +1055,8 @@ void game::after_init() {
             log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
         if (!g_item_name_getter)
             log("p5r costume framework: NAME.TBL item-name hook unavailable; custom outfit names remain disabled");
+        if (!g_cutin_state_machine || !g_cutin_texture_loader)
+            log("p5r costume framework: cut-in hooks unavailable; costume battle_cutin.dds redirects remain disabled");
         if (!g_gap_path_formatters[0] || !g_gap_path_formatters[1] || !g_gap_path_formatters[2])
             log("p5r costume framework: one or more GAP/EMT path formatter hooks unavailable");
 
