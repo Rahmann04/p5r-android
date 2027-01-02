@@ -18,6 +18,37 @@ constexpr std::array<std::string_view, 27> kGameSetNames = {
     "Featherman Suit", "Demonica Head", "Demonica Suit", "New Cinema Outfit"
 };
 
+std::string canonical_bind_path(const std::string& path) {
+    if (path.empty() || path.front() == '/' || path.front() == '\\')
+        return {};
+    std::string result;
+    result.reserve(path.size());
+    bool component_empty = true;
+    std::string component;
+    auto finish_component = [&]() {
+        if (component.empty() || component == "." || component == "..")
+            return false;
+        component.clear();
+        return true;
+    };
+    for (unsigned char raw : path) {
+        char c = raw == '\\' ? '/' : static_cast<char>(raw);
+        if (c == '/') {
+            if (!finish_component()) return {};
+            result.push_back('/');
+            component_empty = true;
+            continue;
+        }
+        if (c == ':' || raw < 0x20) return {};
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        component.push_back(c);
+        result.push_back(c);
+        component_empty = false;
+    }
+    if (component_empty || !finish_component()) return {};
+    return result;
+}
+
 std::string default_name(Character c) {
     switch (c) {
         case Character::Joker: return "Phantom Suit";
@@ -210,14 +241,18 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
         record.bind_root = bind_root;
     for (const auto& [name, path] : assets)
         record.assets.insert_or_assign(name, path);
-    for (const auto& [virtual_path, host_path] : bind_assets)
-        record.bind_assets.insert_or_assign(virtual_path, host_path);
+    for (const auto& [virtual_path, host_path] : bind_assets) {
+        const std::string key = canonical_bind_path(virtual_path);
+        if (!key.empty()) record.bind_assets.insert_or_assign(key, host_path);
+    }
     return true;
 }
 
 void Registry::apply_global_bind_assets(const std::map<std::string, std::string>& assets) {
-    for (const auto& [virtual_path, host_path] : assets)
-        global_bind_assets_.insert_or_assign(virtual_path, host_path);
+    for (const auto& [virtual_path, host_path] : assets) {
+        const std::string key = canonical_bind_path(virtual_path);
+        if (!key.empty()) global_bind_assets_.insert_or_assign(key, host_path);
+    }
 }
 
 std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id) const {
@@ -229,12 +264,14 @@ std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id)
 
 std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
                                                        const std::string& virtual_path) const {
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
     if (const CostumeRecord* costume = find(costume_id)) {
-        const auto local = costume->bind_assets.find(virtual_path);
+        const auto local = costume->bind_assets.find(key);
         if (local != costume->bind_assets.end())
             return local->second;
     }
-    const auto global = global_bind_assets_.find(virtual_path);
+    const auto global = global_bind_assets_.find(key);
     if (global != global_bind_assets_.end())
         return global->second;
     return std::nullopt;

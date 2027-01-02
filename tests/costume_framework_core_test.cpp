@@ -42,14 +42,16 @@ int main() {
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
     const std::map<std::string,std::string> binds{{"MODEL/test.bin","/mods/PackB/bind/MODEL/test.bin"}};
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", "", {}, true, binds));
-    assert(registry.find(*first)->bind_assets.at("MODEL/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
+    assert(registry.find(*first)->bind_assets.at("model/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
     registry.apply_global_bind_assets({{"MODEL/global.bin","/mods/PackA/bind/MODEL/global.bin"}});
-    assert(registry.global_bind_assets().at("MODEL/global.bin")=="/mods/PackA/bind/MODEL/global.bin");
+    assert(registry.global_bind_assets().at("model/global.bin")=="/mods/PackA/bind/MODEL/global.bin");
     assert(registry.resolve_bind_asset(*first,"MODEL/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
+    assert(registry.resolve_bind_asset(*first,"model\\test.BIN")=="/mods/PackB/bind/MODEL/test.bin");
     assert(registry.resolve_bind_asset(*first,"MODEL/global.bin")=="/mods/PackA/bind/MODEL/global.bin");
     registry.apply_global_bind_assets({{"MODEL/test.bin","/mods/GlobalOverride/MODEL/test.bin"}});
     assert(registry.resolve_bind_asset(*first,"MODEL/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
     assert(registry.resolve_bind_asset(0x7010,"MODEL/test.bin")=="/mods/GlobalOverride/MODEL/test.bin");
+    assert(!registry.resolve_bind_asset(0x7010,"MODEL/../outside.bin"));
     assert(!registry.resolve_bind_asset(*first,"MODEL/missing.bin"));
     assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", "", {}, false, {}));
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
