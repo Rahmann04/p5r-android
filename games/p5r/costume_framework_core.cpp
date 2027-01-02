@@ -326,8 +326,11 @@ bool Registry::set_enabled(uint16_t id, bool enabled) {
 }
 
 void Registry::set_character_asset_profile(Character character, uint8_t profile) {
-    if (index(character) < kCharactersPerSet)
+    if (index(character) < kCharactersPerSet && profile <= 16)
         character_asset_profiles_[index(character)] = profile;
+}
+uint8_t Registry::character_asset_profile(Character character) const {
+    return index(character) < kCharactersPerSet ? character_asset_profiles_[index(character)] : 0;
 }
 
 std::optional<uint16_t> Registry::find_game_costume(Character character, const std::string& catalog_name) const {

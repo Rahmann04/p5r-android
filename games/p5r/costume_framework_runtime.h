@@ -12,6 +12,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots);
 // Select a character asset profile: 0 = default, 1..16 = framework slots.
 // Selection survives mod-root rescans and is published as an immutable snapshot.
 bool set_character_asset_profile(Character character, uint8_t profile);
+uint8_t selected_character_asset_profile(Character character);
 
 // Stable read-only runtime facade. Each call resolves against one retained immutable snapshot.
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id);
@@ -20,4 +21,5 @@ std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& as
 std::optional<std::string> resolve_description(uint16_t item_id);
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path);
 std::optional<std::string> resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path);
+std::optional<std::string> resolve_character_asset(Character character, const std::string& virtual_path);
 } // namespace nx::p5r::costumes

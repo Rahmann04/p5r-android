@@ -43,6 +43,7 @@ public:
                          const std::map<std::string,std::string>& bind_assets);
  bool set_enabled(uint16_t,bool);
  void set_character_asset_profile(Character,uint8_t);
+ uint8_t character_asset_profile(Character) const;
  const CostumeRecord* find(uint16_t) const;
  CostumeRecord* find(uint16_t);
  // Exact case-insensitive match against immutable built-in catalog identity.

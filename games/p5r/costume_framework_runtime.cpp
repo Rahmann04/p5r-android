@@ -4,8 +4,13 @@
 
 #include <atomic>
 #include <array>
+#include <charconv>
 #include <mutex>
+#include <string>
 #include <utility>
+#if defined(__ANDROID__)
+#include "platform.h"
+#endif
 
 namespace nx::p5r::costumes {
 namespace {
@@ -100,6 +105,19 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         nx::log("p5r costume framework: %s", warning.c_str());
     {
         std::lock_guard lock(registry_update_mutex());
+#if defined(__ANDROID__)
+        static constexpr std::array<const char*, Registry::kCharactersPerSet> character_names{{
+            "JOKER", "RYUJI", "MORGANA", "ANN", "YUSUKE", "MAKOTO", "HARU", "FUTABA", "AKECHI", "SUMIRE"
+        }};
+        for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i) {
+            const std::string raw = nx::plat::setting(std::string("P5R_COSTUME_ASSETS_") + character_names[i]);
+            if (raw.empty()) continue;
+            int profile = 0;
+            const auto parsed = std::from_chars(raw.data(), raw.data() + raw.size(), profile);
+            if (parsed.ec == std::errc{} && parsed.ptr == raw.data() + raw.size() && profile >= 0 && profile <= 16)
+                selected_asset_profiles()[i] = static_cast<uint8_t>(profile);
+        }
+#endif
         for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i)
             registry.set_character_asset_profile(static_cast<Character>(i + 1), selected_asset_profiles()[i]);
         registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
@@ -146,9 +164,17 @@ std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::strin
     return snapshot ? snapshot->resolve_bind_asset(item_id, virtual_path) : std::nullopt;
 }
 
+uint8_t selected_character_asset_profile(Character character) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->character_asset_profile(character) : 0;
+}
 std::optional<std::string> resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->resolve_character_asset(character, profile, virtual_path) : std::nullopt;
+}
+std::optional<std::string> resolve_character_asset(Character character, const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_character_asset(character, snapshot->character_asset_profile(character), virtual_path) : std::nullopt;
 }
 
 }
