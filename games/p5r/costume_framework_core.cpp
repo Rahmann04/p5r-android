@@ -169,7 +169,7 @@ Registry::Registry() {
 
 bool Registry::register_game_costume(Character character, uint16_t item_id, std::string name,
                                      bool enabled) {
-    if (index(character) >= kCharactersPerSet || !is_outfit_id(item_id))
+    if (index(character) >= kCharactersPerSet || !is_virtual_outfit_entry_id(item_id))
         return false;
     CostumeRecord record;
     record.character = character;

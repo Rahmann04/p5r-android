@@ -373,3 +373,13 @@ to another scratch set when the next computed ID would collide. Invalid, inactiv
 built-in, or wrong-character IDs return the original-hook sentinel (zero). This is a
 reusable native adapter; the current Android model formatter does not expose a proven
 GAP getter callsite, so this change does not claim the engine now invokes it.
+
+
+## PC outfit-range parity correction
+
+Separated the PC framework's broad outfit-ID predicate (0x7000..0x7FFF) from the
+actual expanded ITEM.TBL row range (0x7000..0x7B1D). This matters for reserved or
+invalid IDs above the table: PC treats them as outfits, returns the fallback label,
+forces their count to zero, and suppresses inventory writes. The native table
+registration and model-path hook remain restricted to IDs with actual virtual rows,
+so the wider compatibility range cannot cause an out-of-bounds table/model lookup.

@@ -791,7 +791,7 @@ void costume_model_path_hook(CPU& c) {
     const uint16_t candidate_id = static_cast<uint16_t>(c.x[2]);
     call(c, g_model_path_formatter);
     if (!out || (resource_type != 1 && resource_type != 2) ||
-        !p5r::costumes::Registry::is_outfit_id(candidate_id))
+        !p5r::costumes::Registry::is_virtual_outfit_entry_id(candidate_id))
         return;
 
     // PC's GetEquip(Character, Costume) is represented here by the outfit ID

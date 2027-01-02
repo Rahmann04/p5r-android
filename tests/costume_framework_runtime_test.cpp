@@ -79,6 +79,11 @@ int main() {
     assert(resolve_item_name(0x711E) == std::string("Snapshot Suit"));
     assert(!resolve_item_name(0x7010)); // preserve original game NAME.TBL text
     assert(resolve_item_name(0x711F) == std::string("UNUSED (Equipping will break game!)"));
+    assert(Registry::is_outfit_id(0x7FFF));
+    assert(!Registry::is_virtual_outfit_entry_id(0x7FFF));
+    assert(resolve_item_name(0x7FFF) == std::string("UNUSED (Equipping will break game!)"));
+    assert(resolve_item_count(0x7FFF, 99) == 0);
+    assert(!should_write_item_count(0x7FFF));
     assert(resolve_item_count(0x711E, 0) == 0); // character asset profile 1 is not selected yet
     assert(resolve_item_count(0x711F, 99) == 0);
     assert(resolve_item_count(0x7010, 0, true) == 1);

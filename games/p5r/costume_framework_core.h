@@ -30,7 +30,11 @@ public:
  static constexpr uint16_t kFirstModOutfit=kFirstRegularOutfit+kGameOutfitSets*kCharactersPerSet;
  static constexpr uint16_t kOutfitEndExclusive=kFirstRegularOutfit+(kGameOutfitSets+kModOutfitSets)*kCharactersPerSet;
  Registry();
- static constexpr bool is_outfit_id(uint32_t id){return id>=kOutfitBase&&id<kOutfitEndExclusive;}
+ // PC VirtualOutfitsSection.IsOutfit covers the entire reserved 0x7000..0x7FFF range,
+ // including unused IDs which must be hidden from inventory and receive the fallback name.
+ static constexpr bool is_outfit_id(uint32_t id){return id>=kOutfitBase&&id<0x8000;}
+ // Only this subrange has an actual row in the expanded ITEM.TBL virtual section.
+ static constexpr bool is_virtual_outfit_entry_id(uint32_t id){return id>=kOutfitBase&&id<kOutfitEndExclusive;}
  static constexpr bool is_mod_outfit_id(uint32_t id){return id>=kFirstModOutfit&&id<kFirstRegularOutfit+(kGameOutfitSets+kModOutfitSets)*kCharactersPerSet;}
  static constexpr uint16_t item_id_for(uint16_t set,Character c){return static_cast<uint16_t>(kFirstRegularOutfit+set*kCharactersPerSet+static_cast<uint8_t>(c)-1);}
  bool register_game_costume(Character,uint16_t,std::string,bool enabled=true);
