@@ -55,6 +55,12 @@ int main() {
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", "", {}, true, binds));
     assert(registry.find(*first)->bind_assets.at("model/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
     registry.apply_global_bind_assets({{"MODEL/global.bin","/mods/PackA/bind/MODEL/global.bin"}});
+    registry.apply_character_assets(Character::Joker, 1, {{"GUI/face.bin", "/mods/PackA/characters/Joker/1/gui/face.bin"},{"femulator/spd/face.spd", "/mods/PackA/characters/Joker/1/femulator/spd/face.spd"}});
+    assert(registry.resolve_character_asset(Character::Joker, 1, "GUI\\face.bin") == "/mods/PackA/characters/Joker/1/gui/face.bin");
+    assert(registry.resolve_character_asset(Character::Joker, 1, "FEMULATOR/SPD/face.spd") == "/mods/PackA/characters/Joker/1/femulator/spd/face.spd");
+    assert(!registry.resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
+    assert(!registry.resolve_character_asset(Character::Joker, 17, "GUI/face.bin"));
+    assert(!registry.resolve_character_asset(Character::Joker, 1, "../outside.bin"));
     assert(registry.global_bind_assets().at("model/global.bin")=="/mods/PackA/bind/MODEL/global.bin");
     assert(registry.resolve_bind_asset(*first,"MODEL/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
     assert(registry.resolve_bind_asset(*first,"model\\test.BIN")=="/mods/PackB/bind/MODEL/test.bin");

@@ -255,6 +255,24 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
     return true;
 }
 
+void Registry::apply_character_assets(Character character, uint8_t profile, const std::map<std::string, std::string>& assets) {
+    if (index(character) >= kCharactersPerSet || profile > 16) return;
+    auto& destination = character_assets_[index(character)][profile];
+    for (const auto& [virtual_path, host_path] : assets) {
+        const std::string key = canonical_bind_path(virtual_path);
+        if (!key.empty()) destination.insert_or_assign(key, host_path);
+    }
+}
+std::optional<std::string> Registry::resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path) const {
+    if (index(character) >= kCharactersPerSet || profile > 16) return std::nullopt;
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
+    const auto& profiles = character_assets_[index(character)];
+    const auto selected = profiles.find(profile);
+    if (selected == profiles.end()) return std::nullopt;
+    const auto asset = selected->second.find(key);
+    return asset == selected->second.end() ? std::nullopt : std::optional<std::string>(asset->second);
+}
 void Registry::apply_global_bind_assets(const std::map<std::string, std::string>& assets) {
     for (const auto& [virtual_path, host_path] : assets) {
         const std::string key = canonical_bind_path(virtual_path);

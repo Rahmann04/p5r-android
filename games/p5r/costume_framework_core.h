@@ -51,6 +51,8 @@ public:
  uint16_t resolve_equipped(Character,uint16_t) const;
  std::vector<uint16_t> active_costumes(Character) const;
  void apply_global_bind_assets(const std::map<std::string,std::string>&);
+ void apply_character_assets(Character,uint8_t,const std::map<std::string,std::string>&);
+ std::optional<std::string> resolve_character_asset(Character,uint8_t,const std::string&) const;
  const std::map<std::string,std::string>& global_bind_assets() const { return global_bind_assets_; }
  // Returns both sides of the PC AddBind mapping; no CRI redirection is performed here.
  std::optional<ResolvedCostumeModel> resolve_model(uint16_t costume_id) const;
@@ -65,5 +67,6 @@ private:
  std::map<std::string,std::string> global_bind_assets_;
  std::array<uint8_t,kCharactersPerSet> character_asset_profiles_{};
  std::array<uint16_t,kCharactersPerSet> game_default_ids_{};
+ std::array<std::map<uint8_t,std::map<std::string,std::string>>,kCharactersPerSet> character_assets_{};
 };
 }
