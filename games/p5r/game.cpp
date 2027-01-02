@@ -829,45 +829,36 @@ NX_HLE("glslcGetDefaultOptions", glslc_nop);
 NX_HLE("glslcGetVersion", glslc_nop);
 
 
-// Native model path formatter candidate (P5R US 1.0.0, main+0xe22b30).
-// Existing analysis identifies the ABI as (out, resource_type, field16, field12, field8).
-// Types 1/2 share the character-model path format. The 16-bit field is treated as a
-// costume item ID only when it exactly names a registered outfit for the derived character;
-// otherwise the original formatter output is left untouched. This is deliberately narrow
-// and can be validated in-game without affecting unrelated resource types.
+// Native model path formatter (P5R US 1.0.0, main+0xe22b30).
+// Use the generated path itself as the equipment identity. This avoids treating an
+// undocumented packed formatter field as an item ID. Only character-model resources
+// are observed; all other resource types retain the original behavior.
 void costume_model_path_hook(CPU& c) {
     const uint64_t out = c.x[0];
     const uint32_t resource_type = static_cast<uint32_t>(c.x[1]);
-    const uint16_t candidate_id = static_cast<uint16_t>(c.x[2]);
     call(c, g_model_path_formatter);
-    if (!out || (resource_type != 1 && resource_type != 2) ||
-        !p5r::costumes::Registry::is_virtual_outfit_entry_id(candidate_id))
-        return;
+    if (!out || (resource_type != 1 && resource_type != 2)) return;
 
-    // PC's GetEquip(Character, Costume) is represented here by the outfit ID
-    // carried into the model-path request. Include built-in replacement IDs as well
-    // as virtual mod IDs; the registry decides whether a replacement exists.
-    p5r::costumes::Character character{};
-    if (candidate_id == 0x700D) {
-        character = p5r::costumes::Character::Akechi;
-    } else if (candidate_id >= p5r::costumes::Registry::kFirstRegularOutfit) {
-        const uint8_t character_index = static_cast<uint8_t>(
-            (candidate_id - p5r::costumes::Registry::kFirstRegularOutfit) %
-            p5r::costumes::Registry::kCharactersPerSet + 1);
-        character = static_cast<p5r::costumes::Character>(character_index);
-    } else {
-        return;
+    // Read only the formatter's existing, null-terminated guest path. The fixed cap
+    // prevents unbounded guest-memory reads; an unterminated path is ignored.
+    std::string virtual_path;
+    virtual_path.reserve(0x100);
+    bool terminated = false;
+    for (size_t i = 0; i < 0x100; ++i) {
+        const char ch = static_cast<char>(ld<uint8_t>(out + i));
+        if (!ch) {
+            terminated = true;
+            break;
+        }
+        virtual_path.push_back(ch);
     }
-    const uint16_t normalized_id =
-        p5r::costumes::normalize_loaded_equipped_costume(character, candidate_id);
-    const auto model = p5r::costumes::resolve_equipped_model(character, normalized_id);
-    if (!model || model->virtual_path.empty() || model->virtual_path.size() >= 0x100) return;
+    if (!terminated || virtual_path.empty()) return;
 
-    // The original formatter has already initialized the caller-owned path buffer.
-    // The generated PC-style model bind path is shorter than the formatter's bounded
-    // path buffer in current layouts; retain a strict cap to avoid unbounded writes.
-    for (size_t i = 0; i <= model->virtual_path.size(); ++i)
-        st<uint8_t>(out + i, static_cast<uint8_t>(model->virtual_path[i]));
+    // Exact path ownership identifies both the character and outfit from the same
+    // immutable registry snapshot. Ambiguous or inactive mappings are rejected.
+    const auto binding = p5r::costumes::resolve_runtime_model_binding(virtual_path);
+    if (binding)
+        p5r::costumes::publish_equipped_costume(binding->character, binding->item_id);
 }
 
 void game::after_init() {

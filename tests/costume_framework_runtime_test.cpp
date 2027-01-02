@@ -93,7 +93,13 @@ int main() {
     assert(normalize_loaded_equipped_costume(Character::Joker, 0x7FFF) == 0x7010);
     assert(set_equipped_costume(Character::Joker, 0x7FFF) == 0x7010);
     assert(observed_equipped_costume(Character::Joker) == 0x7010);
-    assert(resolve_runtime_asset("CONTENT/shared.bin") == high_global_bind.string());
+    // The native model-path hook publishes the owner found from the generated path,
+    // not from an assumed packed formatter field.
+    const auto observed_binding = resolve_runtime_model_binding("Joker/Snapshot Suit.gmd");
+    assert(observed_binding);
+    publish_equipped_costume(observed_binding->character, observed_binding->item_id);
+    assert(observed_equipped_costume(Character::Joker) == 0x711E);
+    assert(resolve_runtime_asset("CONTENT/shared.bin") == local_bind.string());
     assert(observed_equipped_costume(Character::Joker) == 0x7010);
     assert(resolve_gap_outfit_item_id(Character::Joker, 0x711E) == 0x7146);
     assert(resolve_gap_outfit_item_id(Character::Joker, 0x711E) == 0x7146);
@@ -101,6 +107,12 @@ int main() {
     assert(resolve_emt_gap_model_id(Character::Joker, 48) == 48);
     assert(resolve_emt_gap_model_id(Character::Morgana, 48) == 48);
     assert(set_character_asset_profile(Character::Joker, 1));
+    const auto live_binding = resolve_runtime_model_binding("JOKER/SNAPSHOT SUIT.GMD");
+    assert(live_binding);
+    assert(live_binding->character == Character::Joker);
+    assert(live_binding->item_id == 0x711E);
+    assert(live_binding->host_path == model.string());
+    assert(!resolve_runtime_model_binding("Joker/unknown.gmd"));
     assert(resolve_item_count(0x711E, 0) == 1);
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "Joker/Snapshot Suit/battle_cutin.dds") == cutin_asset.string());

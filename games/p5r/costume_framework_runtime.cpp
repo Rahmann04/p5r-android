@@ -294,9 +294,14 @@ std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_
     return snapshot ? snapshot->resolve_global_bind_asset(virtual_path) : std::nullopt;
 }
 
-std::optional<std::string> resolve_runtime_model_file(const std::string& virtual_path) {
+std::optional<ResolvedModelBinding> resolve_runtime_model_binding(const std::string& virtual_path) {
     const auto snapshot = runtime_registry();
-    return snapshot ? snapshot->resolve_model_file(virtual_path) : std::nullopt;
+    return snapshot ? snapshot->resolve_model_binding(virtual_path) : std::nullopt;
+}
+
+std::optional<std::string> resolve_runtime_model_file(const std::string& virtual_path) {
+    const auto binding = resolve_runtime_model_binding(virtual_path);
+    return binding ? std::optional<std::string>(binding->host_path) : std::nullopt;
 }
 
 void publish_equipped_costume(Character character, uint16_t item_id) {

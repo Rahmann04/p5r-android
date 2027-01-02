@@ -38,6 +38,11 @@ int main() {
     assert(resolved_model);
     assert(resolved_model->virtual_path=="Joker/Configured.gmd");
     assert(resolved_model->host_path=="/mods/PackB/Configured.gmd");
+    const auto model_binding = registry.resolve_model_binding("joker\\configured.gmd");
+    assert(model_binding);
+    assert(model_binding->character == Character::Joker);
+    assert(model_binding->item_id == *first);
+    assert(model_binding->host_path == "/mods/PackB/Configured.gmd");
     assert(!registry.resolve_model(0x7010)); // Built-in outfits have no mod-host model mapping.
     const std::map<std::string,std::string> named_assets{
         {"BATTLE_CUTIN.DDS","/mods/PackB/battle_cutin.dds"},

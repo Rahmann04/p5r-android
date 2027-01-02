@@ -12,6 +12,11 @@ struct ResolvedCostumeModel {
  std::string virtual_path;
  std::string host_path;
 };
+struct ResolvedModelBinding {
+ Character character=Character::Joker;
+ uint16_t item_id=0;
+ std::string host_path;
+};
 struct CostumeRecord {
  Character character=Character::Joker;
  uint16_t item_id=0;
@@ -67,6 +72,7 @@ public:
  // Returns both sides of the PC AddBind mapping; no CRI redirection is performed here.
  std::optional<ResolvedCostumeModel> resolve_model(uint16_t costume_id) const;
  // Resolve a unique registered model by its CRI virtual bind path; collisions are rejected.
+ std::optional<ResolvedModelBinding> resolve_model_binding(const std::string& virtual_path) const;
  std::optional<std::string> resolve_model_file(const std::string& virtual_path) const;
  // Resolve optional PC framework assets (cut-ins, portraits, weapons and BCD payloads).
  std::optional<std::string> resolve_asset(uint16_t costume_id,const std::string& asset_name) const;

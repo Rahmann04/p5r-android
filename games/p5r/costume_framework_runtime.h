@@ -43,6 +43,7 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
 // Publish a costume ID observed at the native character-model path request.
 void publish_equipped_costume(Character character, uint16_t item_id);
 // Resolves a generated costume GMD path through the same immutable registry snapshot.
+std::optional<ResolvedModelBinding> resolve_runtime_model_binding(const std::string& virtual_path);
 std::optional<std::string> resolve_runtime_model_file(const std::string& virtual_path);
 // Resolve a path in the context of one character's equipped costume: costume-local bind,
 // global bind, then the selected character asset profile.

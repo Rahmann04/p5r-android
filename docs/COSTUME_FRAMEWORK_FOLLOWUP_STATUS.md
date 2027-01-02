@@ -456,3 +456,26 @@ cross-character IDs therefore cannot enter the observed equipped-state cache thr
 a future adapter that calls the publisher directly. The runtime test source covers
 invalid and cross-character publication. This strengthens the shared adapter
 invariant; it does not claim that the native SET_EQUIP/save-load consumers are hooked.
+
+
+## Native model-path equipment context — path-derived adaptation
+
+The model formatter hook no longer interprets its undocumented 16-bit packed
+argument as an equipped item ID. After the original formatter creates the
+character-model path, the hook reads the bounded null-terminated path and asks the
+immutable registry for an exact active model-path owner. The registry returns the
+owning character, outfit ID and host model file only when the path has one
+unambiguous active owner.
+
+The hook publishes that character/outfit pair as the observed equipment context.
+The existing HLE RomFS resolver then uses the same virtual path to open the host
+GMD through its normal File handle, while subsequent costume-local bind and
+named-payload lookups use the observed character/outfit context. This adapts the
+PC model-selection role to the Android path boundary without relying on the
+formatter's undocumented item-ID field or rewriting the native path buffer.
+
+The hook remains limited to resource types 1/2 and a 0x100-byte bounded path
+read. The formatter's output-buffer capacity and whether every CRI model open
+reaches HLE nn::fs::OpenFile remain runtime validation items. This does not
+claim native item-name/count, SET_EQUIP/save-load, GAP/EMT, music, descriptions,
+or bypassing CRI backend consumers have been completed.

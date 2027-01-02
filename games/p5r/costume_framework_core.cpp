@@ -287,22 +287,29 @@ std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id)
     return ResolvedCostumeModel{costume->model_bind_path, costume->model_file_path};
 }
 
-std::optional<std::string> Registry::resolve_model_file(const std::string& virtual_path) const {
-    // CRI bind paths on PC are case-insensitive Windows paths. The Android filesystem
-    // bridge receives normalized RomFS paths, which may differ in case or separators.
+std::optional<ResolvedModelBinding> Registry::resolve_model_binding(const std::string& virtual_path) const {
+    // The generated model path is a stronger equipment signal than guessing that a
+    // packed formatter argument is an item ID. Resolve only exact registered paths
+    // belonging to currently active costumes; reject ambiguous ownership.
     const std::string key = canonical_bind_path(virtual_path);
     if (key.empty()) return std::nullopt;
-    std::optional<std::string> match;
+    std::optional<ResolvedModelBinding> match;
     for (const auto& [id, costume] : records_) {
-        if (!costume.enabled || costume.model_bind_path.empty() || costume.model_file_path.empty())
+        if (!costume.enabled || !is_active(id) || costume.model_bind_path.empty() ||
+            costume.model_file_path.empty())
             continue;
         if (canonical_bind_path(costume.model_bind_path) != key)
             continue;
-        if (match && *match != costume.model_file_path)
+        if (match && (match->item_id != id || match->host_path != costume.model_file_path))
             return std::nullopt;
-        match = costume.model_file_path;
+        match = ResolvedModelBinding{costume.character, id, costume.model_file_path};
     }
     return match;
+}
+
+std::optional<std::string> Registry::resolve_model_file(const std::string& virtual_path) const {
+    const auto binding = resolve_model_binding(virtual_path);
+    return binding ? std::optional<std::string>(binding->host_path) : std::nullopt;
 }
 
 std::optional<std::string> Registry::resolve_asset(uint16_t costume_id,
