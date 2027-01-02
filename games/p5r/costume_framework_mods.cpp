@@ -92,8 +92,9 @@ bool has_costume_payload(const fs::path& folder){
  const fs::path bind=folder/"bind";
  if(directory(bind)){
   std::error_code ec;
-  for(fs::directory_iterator it(bind,ec),end;!ec&&it!=end;it.increment(ec))
-   if(regular(it->path())||directory(it->path()))return true;
+  fs::recursive_directory_iterator it(bind,fs::directory_options::skip_permission_denied,ec),end;
+  for(;!ec&&it!=end;it.increment(ec))
+   if(regular(it->path()))return true;
  }
  return false;
 }
