@@ -220,6 +220,19 @@ void Registry::apply_global_bind_assets(const std::map<std::string, std::string>
         global_bind_assets_.insert_or_assign(virtual_path, host_path);
 }
 
+std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
+                                                       const std::string& virtual_path) const {
+    if (const CostumeRecord* costume = find(costume_id)) {
+        const auto local = costume->bind_assets.find(virtual_path);
+        if (local != costume->bind_assets.end())
+            return local->second;
+    }
+    const auto global = global_bind_assets_.find(virtual_path);
+    if (global != global_bind_assets_.end())
+        return global->second;
+    return std::nullopt;
+}
+
 bool Registry::set_enabled(uint16_t id, bool enabled) {
     auto it = records_.find(id);
     if (it == records_.end())

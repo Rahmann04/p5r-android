@@ -48,6 +48,8 @@ public:
  std::vector<uint16_t> active_costumes(Character) const;
  void apply_global_bind_assets(const std::map<std::string,std::string>&);
  const std::map<std::string,std::string>& global_bind_assets() const { return global_bind_assets_; }
+ // Resolve a CRI-relative bind destination; costume-local payloads override global binds.
+ std::optional<std::string> resolve_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;
 private:
  static constexpr size_t index(Character c){return static_cast<size_t>(c)-1;}
  std::map<uint16_t,CostumeRecord> records_;

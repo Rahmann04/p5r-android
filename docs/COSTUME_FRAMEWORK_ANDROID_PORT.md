@@ -353,3 +353,10 @@ This is a defensive discovery-layer change only. It does not claim to implement 
 Added a native C++ data model and pure builder for the PC framework's `VirtualOutfitsSection`: 16 reserved entries, 27 built-in sets of 10 characters, and 256 mod sets of 10 characters (2,846 entries total). The 32-byte entry layout, character equip flags, reserved Akechi slot, and per-entry constants follow the upstream structure. The section byte-size value is emitted in big-endian form, matching the upstream section header.
 
 The builder is currently isolated and unit-tested; it is **not yet installed into the live ITEM.TBL**. Upstream `ItemTbl.WriteItemTbl` modifies a file using fixed offsets and an assumed base section length. That operation is not safe to transplant without validating the exact loaded table layout and the native game's data ownership. The next integration step is to locate the Android/ARM64 table-consumption point and safely patch or expose this section there.
+
+
+## Registry bind resolution using the existing native mod model (2027-01-02)
+
+The registry now exposes a single lookup for a CRI-relative bind destination. It first checks the selected costume's own bind manifest, then falls back to the global bind manifest. This uses the existing mod-root scan and registry rather than introducing a second mod discovery or staging system. The lookup is deterministic and returns the host file path for the future native resource-request adapter.
+
+This is still a registry-level resolver, not a CRI hook. No file redirection is activated in the game until a verified native resource request path can call it. Existing LayeredFS and `add_virtual_file` are not assumed to be equivalent to CRI's `ICriFsRedirectorApi.AddBind`; they serve the guest filesystem and do not prove interception of CRI's internal binder.
