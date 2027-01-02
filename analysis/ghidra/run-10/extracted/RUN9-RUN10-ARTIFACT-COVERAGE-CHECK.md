@@ -55,3 +55,9 @@ Only search already-existing, authorized artifacts outside these two candidate e
 3. the four resource API wrapper bodies and their matching close/read/seek/async operations.
 
 If no such existing artifact is found, stop at the evidence boundary. Do not start Ghidra or broaden extraction into unrelated table consumers, GUI, BCD, or battle code.
+
+## Repository-wide artifact inventory
+
+The recursive Git tree for the recorded source revision `c80df0c4e31830767752b80a0dea0fe0ecaadd87` was also inspected (72 tracked paths, not truncated). Under `analysis/`, it contains only the Run 9/Run 10 result exports, the analysis README, and the Ghidra export script. There is no additional checked-in decompilation bundle, alternate function-body export, xref database, or Ghidra project in that source revision to supply the missing target bodies.
+
+This closes the search within the authorized, currently tracked source artifacts. It does not prove that no such material exists outside that repository revision or in untracked local data; none of that material is assumed.
