@@ -47,6 +47,8 @@ int main() {
     assert(!resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
     assert(set_character_asset_profile(Character::Joker, 1));
+    assert(selected_character_asset_profile(Character::Joker) == 1);
+    assert(resolve_character_asset(Character::Joker, "GUI/face.bin") == character_asset.string());
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     assert(!set_character_asset_profile(Character::Joker, 17));
 

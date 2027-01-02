@@ -82,8 +82,11 @@ int main() {
                                                "costumes/Ryuji/Street Gear.gmd", config);
     assert(ryuji && *ryuji == 0x711F);
 
-    // Character asset profile mismatch makes the outfit inactive.
     registry.set_character_asset_profile(Character::Joker, 2);
+    assert(registry.character_asset_profile(Character::Joker) == 2);
+    registry.set_character_asset_profile(Character::Joker, 17);
+    assert(registry.character_asset_profile(Character::Joker) == 2);
+    // Character asset profile mismatch makes the outfit inactive.
     assert(!registry.is_active(*first));
     assert(registry.resolve_equipped(Character::Joker, *first) == 0x7010);
 
