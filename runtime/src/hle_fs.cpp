@@ -1268,7 +1268,8 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         // This is intentionally limited to read-only RomFS opens; misses retain the normal lookup path.
         if (mode == 1 && g_mod_file_resolver) {
             const std::optional<fs::path> replacement = g_mod_file_resolver(rel);
-            if (replacement && fs::is_regular_file(*replacement, ec)) {
+            std::error_code replacement_ec;
+            if (replacement && fs::is_regular_file(*replacement, replacement_ec)) {
                 if (FILE* f = plat::fopen_utf8(utf8(*replacement), "rb")) {
                     auto fp = std::make_shared<File>(f, guest);
                     uint64_t h = g_next++;

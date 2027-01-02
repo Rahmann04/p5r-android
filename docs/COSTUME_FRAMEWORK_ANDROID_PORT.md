@@ -439,7 +439,7 @@ The launcher Mod Manager exposes a per-character asset profile selector for Joke
 
 The runtime facade now exposes `resolve_global_bind_asset(virtual_path)` in addition to the per-costume `resolve_bind_asset(costume_id, virtual_path)` lookup. The per-costume lookup keeps local-first/global-fallback behavior; the global-only lookup exposes the final high-priority mapping without requiring callers to reach into registry internals. Both resolve against one retained immutable registry snapshot. Host-side runtime tests cover case-insensitive lookup, local-over-global precedence, global fallback, high-priority root replacement, and rejection of traversal paths.
 
-This remains a resolver API only. It does not register loose files with CRI or enable in-game costume redirection.
+At this point it was a resolver API only; the HLE RomFS bridge described below now consumes the global bind mapping for requests that pass through `nn::fs`. It still does not prove integration with CRI resource wrappers.
 
 
 ## HLE RomFS loose-file replacement bridge
