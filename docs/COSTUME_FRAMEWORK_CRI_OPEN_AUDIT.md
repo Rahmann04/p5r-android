@@ -69,3 +69,12 @@ Until those facts are available, continue improving isolated registry, metadata,
 - [ ] Proof of HLE/CRI backend relationship.
 - [ ] Safe ARM64 loose-file adapter.
 - [ ] In-game costume model replacement test.
+
+
+## Run 15 wrapper-body follow-up
+
+Run 15 decompiled both wrapper bodies and their bounded direct callees. The decompilation shows path normalization/copying, a helper transformation at 0x71008A80C0, a byte-sum/hash-like key calculation, and lookup in a global linked collection. Existing entries are matched using both the key and normalized path, then have a reference counter incremented. Missing entries are allocated and linked, with the original request argument, normalized path, key, and state fields stored in the new entry. The miss path invokes additional manager helpers including 0x71008B71B0, 0x71008B7150, and 0x71008B7300.
+
+This changes the interpretation of the wrappers: 0x71008A7990 and 0x71008A79C0 are not proven direct OS/HLE file-open functions. Their visible bodies are path-keyed resource-entry lookup/registration layers that delegate acquisition to a further manager. Descriptor builders 0x7100E23100 and 0x7100E23180 call 0x7100E20150 and 0x7100E21260 before falling back to these wrappers. Resource state machines supply generated asset paths.
+
+The remaining backend boundary is still unresolved: follow the manager helpers and their deeper callees to identify the actual CRI binder/filesystem operation, returned resource object contract, matching release path, read/seek operations, and async completion/ownership. Run 15 reached its 192-function cap; although its log states call depth 3, the exported call graph contains only depth-1 and depth-2 discoveries, so it cannot be treated as a complete trace. Its table-data-xrefs.tsv is empty. Do not hook these wrappers or substitute FILE*, Android descriptors, or HLE File handles based on the current evidence.
