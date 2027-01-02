@@ -53,7 +53,7 @@ int main() {
     assert(second && second.get() != first.get());
     assert(!second->find(0x711E));
     assert(!resolve_model(0x711E));
-    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
     assert(first->resolve_model(0x711E));
     // Restore the mod payload before verifying profile persistence across a rescan.
     touch(model);
