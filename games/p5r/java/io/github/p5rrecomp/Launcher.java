@@ -2226,9 +2226,14 @@ public class Launcher extends Activity {
             android.util.Log.e("P5RLauncher", "Could not write mod disabled marker", e);
             return false;
         }
-        if (marker.exists() && !marker.delete()) { temp.delete(); return false; }
-        if (!temp.renameTo(marker)) { temp.delete(); return false; }
-        return true;
+        try {
+            Os.rename(temp.getAbsolutePath(), marker.getAbsolutePath());
+            return true;
+        } catch (Exception e) {
+            temp.delete();
+            android.util.Log.e("P5RLauncher", "Could not atomically replace mod disabled marker", e);
+            return false;
+        }
     }
 
     private File modsDirectory() { return new File(dataDir(), "mods"); }
