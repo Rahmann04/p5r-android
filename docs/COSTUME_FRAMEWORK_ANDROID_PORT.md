@@ -1,0 +1,150 @@
+# P5R Costume Framework — Android Native Port Audit
+
+Status: architecture audit / implementation plan. This document is intentionally separate from upstream game files so future upstream merges do not overwrite the port.
+
+## Scope
+
+Port the behavior of T-PoseRatkechi/P5R.CostumeFramework into the native C++ P5R Android fork. Preserve the PC framework's costume registration and runtime behavior where possible. Replace only platform-specific integration: Reloaded-II, Windows/.NET hosting, x64 ABI/assembly hooks, and PC-specific filesystem APIs.
+
+BGME, costume music scripts, and battle-theme integration are explicitly out of scope for this port. Costume assets that are required for outfit rendering remain in scope.
+
+Target game: Persona 5 Royal Switch 1.0.0, Build ID `708BCACA873EA32B`.
+
+## Existing Android integration points
+
+- `games/p5r/game.cpp`: `game::after_init()` resolves the loaded main module with `module_at(find_symbol("nnMain"))`, obtains the main base, and already installs native hooks using `hook_function()`.
+- `runtime/include/nx/runtime.h`: exposes `LoadedModule`, `module_at()`, `find_symbol()`, `hook_function()`, `add_virtual_file()`, and `read_game_file()`.
+- `runtime/src/hle_fs.cpp`: owns the Android data root and mod scanner. It implements LayeredFS roots, `.load_order`, `.disabled`, case-insensitive path lookup, and CRI-facing Multi-CPK binds. Its private path helpers are not directly callable from game code.
+- Root-level `games/p5r/*.cpp` files are included by the existing CMake glob. New implementation files should use a dedicated prefix and remain separate from `game.cpp` and upstream game logic.
+
+The current `build-p5r-android.yml` workflow is manual-only (`workflow_dispatch`). The separate `build-apk.yml` has push triggers for `main` and `test`, not `development`. Commits in this work must target `development` and must not dispatch a build.
+
+## PC framework inventory and behavior
+
+### Core data and registration
+
+- `Models/Character.cs`, `CostumeSet.cs`, `EquipSlot.cs`, and `WeaponType.cs`: character, costume-set, equipment-slot, and weapon-type identifiers.
+- `Costumes/Costume.cs`: per-costume state: character, item ID, enabled state, name/config, GMD path, description, and optional character/weapon asset binds.
+- `Costumes/GameCostumes.cs`: creates the built-in outfit catalog and virtual slots. It includes Akechi Dark Suit at item ID `0x700D`; regular entries begin at `0x7010`, with 10 character entries per set. The PC source declares 27 game sets and 256 mod sets.
+- `Costumes/CostumeFactory.cs`: allocates a free per-character mod slot; creates costumes from top-level GMD files; applies optional per-costume config, description, GMD, bind assets, GUI/cutin, and weapon assets. It can also attach replacement GMDs to existing game costume folders.
+- `Costumes/CostumeRegistry.cs`: owns the list, active-state checks, default/first/game-default fallback, mod directory discovery, bind registration, and scan of each character folder.
+- `Costumes/CostumeRegistryUtils.cs`: optional existing in-game model registrations (Akechi, Sumire, Ann, Haru).
+- `Characters/CharacterAssetsSettings.cs` and `CharacterAssetsLoader.cs`: optional per-character asset-set selection and loading of CRI binds plus File Emulator SPD/BF/PAK directories. The Android port must not assume those PC emulator APIs exist; only port an asset type when the corresponding Switch runtime path is identified.
+
+### Runtime hooks
+
+- `Hooks/VirtualOutfitsHook.cs`: PC hook for ITEM.TBL virtual section handling and the custom outfit section in memory.
+- `Hooks/EquippedItemHook.cs`: hooks outfit/equipment ID calculation and SetEquippedItem behavior; refreshes/repairs equipped outfit IDs, including after save load.
+- `Hooks/CostumeGmdHook.cs`: redirects costume and weapon GMD loads based on the currently equipped costume.
+- `Hooks/CharacterAssetsHook.cs`: redirects GUI portrait, cut-in, Futaba skill, and Futaba goodbye asset paths.
+- `Hooks/GoodbyeHook.cs`: redirects character AOA goodbye BCD paths.
+- `Hooks/EmtGapHook.cs`: fixes Morgana's EMT/GAP model ID for mod outfits.
+- `Hooks/ItemNameHook.cs`: returns configured or registered costume names, with a safe fallback for invalid virtual IDs.
+- `Hooks/ItemCountHook.cs`: reports active virtual outfits as owned and suppresses invalid/unregistered virtual slots.
+- `Hooks/OutfitDescriptionHook.cs` and `Costumes/CostumeDescriptions.cs`: build and substitute the outfit-description BMD. The PC implementation uses AtlusScriptLibrary's message compiler; this is a platform-independent behavior but needs a native-compatible message compiler or a verified prebuilt message format.
+- `Hooks/PartyHook.cs` and `FieldChangeHook.cs`: notify party/field transitions. Their current use is primarily costume music refresh/randomization; do not port those music-only effects in this scope.
+- `Costumes/CostumeMusicService.cs`: BGME and battle-theme integration; excluded from this port.
+
+### PC-only dependencies to replace
+
+- Reloaded-II mod loader and dependency metadata: replace with the existing Android mod scanner and a documented folder convention.
+- `ICriFsRedirectorApi.AddBind`: replace with a native CRI path-bind registry integrated with the existing CRI hook / Multi-CPK path. Do not create a second filesystem or bypass mod priority.
+- Reloaded.Hooks, X64 asm hooks, Microsoft x64 calling convention, x64 register names, and PC signature scans: replace with ARM64-specific hook sites and ABI handling only after the Switch target function and register contract are verified.
+- Windows/.NET APIs, managed memory allocation, YamlDotNet, and AtlusScriptLibrary: use native C++/Android filesystem and memory facilities, plus a small validated config parser and a verified message format/compiler path.
+- PC-only File Emulator APIs (SPD/BF/PAK): replace only if a matching Switch/Android loading mechanism is proven. Do not silently treat them as CRI file binds.
+
+## Virtual outfit and ITEM.TBL rules from the PC source
+
+- Item IDs occupy the `0x7000..0x7FFF` range.
+- The PC virtual section has 16 reserved entries before the regular character outfit records.
+- Each outfit set has 10 entries in character order: Joker, Ryuji, Morgana, Ann, Yusuke, Makoto, Haru, Futaba, Akechi, Sumire.
+- The PC constants are `GAME_OUTFIT_SETS = 27`, `MOD_OUTFIT_SETS = 256`, and `NUM_OUTFITS = (27 + 256) * 10 + 16`.
+- The PC `ItemTbl.WriteItemTbl` copies the original prefix through `0x1CE94`, changes the outfit section size at `0x1AAD0`, appends 10 32-byte entries per added set, aligns, then copies the remainder.
+- These values are reference behavior, not yet proof that Switch's runtime accepts the PC's full table rewrite. The port must validate Switch section boundaries, endian representation, alignment, and loader bounds before enabling table expansion.
+- Do not modify UNIT.TBL unless an identified native costume path requires it. Its involvement in outfit registration has not been established.
+
+## Android mod folder contract
+
+Use the existing mod root and mod priority. A framework-enabled mod may contain:
+
+```text
+mods/
+  Example Costume Pack/
+    romfs/
+      costumes/
+        Joker/
+          Neon Suit.gmd
+          School Uniform/
+            costume.gmd
+            config.yaml
+            description.msg
+            bind/
+              MODEL/...
+        Ann/
+          Red Dress.gmd
+```
+
+Rules:
+- Mod enabled/disabled state and priority come from the existing `.disabled` and `.load_order` mechanisms.
+- Keep the PC folder conventions: character directory names are exact English character names; top-level `*.gmd` files create new outfit slots; subfolders with `costume.gmd` target an existing costume entry by its canonical game costume name.
+- `config.yaml` supports the original semantic fields `name`, `is_default`, and `character_assets`. Invalid config must not crash game startup.
+- `description.msg` is optional.
+- `bind/` files are relative to the bind root and must be registered with deterministic conflict precedence.
+- Asset paths must be normalized and validated; reject absolute paths, parent traversal, symlink escapes, and duplicate virtual item IDs.
+- A mod with no `costumes/` directory remains a normal LayeredFS mod and must not be treated as a framework mod.
+
+## Runtime flow required for a usable additional outfit
+
+1. After the mod scan is complete and before the game first consumes outfit tables, initialize the costume subsystem once.
+2. Enumerate enabled mod roots in the same effective priority order used by LayeredFS.
+3. Register global costume binds and scan each character folder.
+4. Build the game costume catalog, preserving all built-in names/disabled states and the special Akechi entry.
+5. Allocate one free mod slot per character per new top-level GMD. Attach optional folder-based replacements to existing entries.
+6. Build a stable mapping from virtual item ID to costume record, model path, optional weapon/character assets, and description.
+7. Extend or virtualize ITEM.TBL using a Switch-verified layout. The game must see valid entries for all added IDs.
+8. Install ARM64 hooks for every proven consumer: item list/count/name/description, equipped item ID, GMD path, weapon GMD path, character assets, AOA goodbye, and Morgana EMT/GAP behavior where applicable.
+9. On selection, resolve the equipped item ID to the registry record and redirect the model/assets.
+10. On save load or party/field refresh, validate equipped IDs. If a mod was disabled or a slot is unavailable, use the framework's default-costume, first-active-costume, then game-default fallback.
+11. Keep bind strings and registry storage alive for the full lifetime of hooks. Avoid temporary pointers to strings or paths.
+
+## Ghidra findings and unresolved native mappings
+
+Run #9 is not a complete analysis: its status/log reports the main NSO analysis timed out at 600 seconds. It indexed 31,183 functions and exported 447 candidate decompilations, but this does not establish that the costume hook equivalents were found.
+
+Previously identified path/table candidates:
+- `main+0xE05FD0`, `main+0xE05ED0`, `main+0xE060D0`: path construction candidates.
+- `main+0xE22B30`: model path builder candidate.
+- `main+0x89BF90`: battle table loader candidate, including ITEM.TBL, UNIT.TBL, PLAYER.TBL, NAME.TBL, VISUAL.TBL.
+
+These are not yet proven costume hooks. The next Ghidra pass must force decompilation and xrefs for these addresses and their callers/callees, then identify functions from behavior and data flow. Do not transplant PC signatures or assume similarly named Switch functions are equivalent.
+
+Required proof before enabling runtime hooks:
+- exact Switch function address and call-site(s);
+- ARM64 argument/result register mapping and stack contract;
+- overwritten instruction span and safe trampoline behavior;
+- function lifecycle (constructor/load/field transition/save load);
+- relevant object/table layout and bounds;
+- compatibility with P5R 1.0.0 Build ID.
+
+## Implementation plan and commit boundaries
+
+1. **Audit and portable core:** document PC behavior and add isolated native types, ID/slot mapping, config parsing, and registry tests. No game hooks or table mutation.
+2. **Filesystem bridge:** add an isolated native bind-registration API that consumes existing mod roots and preserves priority/disabled semantics. Do not alter the existing LayeredFS resolver's behavior.
+3. **ITEM.TBL/virtual section:** implement parser/serializer with bounds-checked unit tests, only after Switch layout verification.
+4. **ARM64 hook layer:** add one separate source file per hook family, with addresses/signatures gated by exact Build ID and no activation until each mapping is proven.
+5. **Asset routing and equipment:** connect GMD, weapon, character assets, names/count/descriptions, equip validation, and save-load fallback.
+6. **Integration and verification:** manual Android build, static checks, in-game test with a small sample outfit mod, save/load test, mod priority/disable test, and regression test for ordinary LayeredFS/CPK mods.
+
+Every new source file should use a `costume_framework_` prefix under `games/p5r/` (or a dedicated subdirectory explicitly added to CMake). Avoid edits to `game.cpp` except a minimal initialization call and avoid edits to `hle_fs.cpp` except a minimal exported bridge if necessary. This keeps the port isolated and upstream-friendly.
+
+## Current verification status
+
+- Source inventory and core PC behavior: audited.
+- Android runtime and mod filesystem integration points: inspected.
+- Manual-only P5R build workflow: verified.
+- Native Switch hook map: incomplete.
+- Switch ITEM.TBL compatibility: incomplete.
+- Native implementation and build: not yet performed.
+- In-game outfit selection/save-load: not yet tested.
+
+Do not describe the framework as working until the final in-game test proves an added outfit can be selected, loaded, and retained through save/load.
