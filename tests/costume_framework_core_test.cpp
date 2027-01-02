@@ -19,7 +19,7 @@ int main() {
 
     CostumeConfig config;
     auto first = registry.register_mod_costume(Character::Joker, "Neon Suit", "PackA",
-                                               "costumes/Joker/Neon Suit.gmd", config);
+                                               "Joker/Neon Suit.gmd", config);
     assert(first && *first == 0x711E);
     assert(registry.is_active(*first));
     assert(registry.find(0x7010)->name == "Phantom Suit");
@@ -29,10 +29,13 @@ int main() {
     assert(registry.find(0x7036)->enabled == false); // Akechi: summer clothes are disabled.
     assert(registry.find(0x70E1)->enabled == false); // Sumire: Starlight Outfit is disabled.
     assert(registry.find(*first)->name == "Neon Suit");
+    assert(registry.find(*first)->model_bind_path == "Joker/Neon Suit.gmd");
     CostumeConfig overlay; overlay.has_name=true; overlay.name="Configured Suit"; overlay.is_default=true;
-    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", {}, true));
+    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"Joker/Configured.gmd","/mods/PackB/Configured.gmd","", "", {}, true));
+    assert(registry.find(*first)->model_bind_path=="Joker/Configured.gmd");
+    assert(registry.find(*first)->model_file_path=="/mods/PackB/Configured.gmd");
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
-    assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", {}, false));
+    assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", "", {}, false));
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
 
     // Slot allocation is per character and does not collide across character entries.

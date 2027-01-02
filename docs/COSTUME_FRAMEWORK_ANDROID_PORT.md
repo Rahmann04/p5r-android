@@ -263,3 +263,15 @@ These changes improve metadata correctness but do not make loose-file CRI binds 
 - CRI loose-file binding: not implemented. The PC AddBind callback maps files under R2\\<relative path>; Android's current main+0x8A92E0 hook only appends CPK archives. These are distinct paths.
 - ITEM.TBL virtual section and menu/equipment/save-load hooks: not implemented pending verified Switch layout and ARM64 function/ABI mapping.
 - Android build and in-game verification: not performed.
+
+
+## Stage 5 implementation committed: separate CRI virtual paths from host paths
+
+The native costume record now keeps the CRI-relative bind path separate from the Android filesystem path. This follows the PC factory, which registers a host file under an R2-relative path and later redirects game asset requests to that virtual path.
+
+- New outfit GMD paths are computed relative to the mod's costumes root (for example, Joker/Neon Suit.gmd).
+- The host path is retained independently as model_file_path for the eventual native binder.
+- Existing outfit replacements use the same relative-path rule.
+- Relative paths escaping the costumes root are rejected during runtime registration.
+
+This fixes a foundational mismatch in the earlier registry implementation. It still does not bind the loose file into CRI; the Android CRI BindFiles equivalent remains the next major integration task.

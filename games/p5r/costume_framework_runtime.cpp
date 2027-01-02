@@ -33,16 +33,17 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         std::map<std::string, std::string> assets;
         for (const auto& [name, path] : entry.assets)
             assets.emplace(name, path.string());
-        const std::string model = entry.model_file.empty() ? std::string{} : entry.model_file.string();
+        const std::string model_file = entry.model_file.empty() ? std::string{} : entry.model_file.string();
+        const std::string model_bind = entry.model_file.empty() ? std::string{} : entry.model_file.lexically_relative(entry.costume_root).generic_string();
         const std::string description = entry.description_file.empty() ? std::string{} : entry.description_file.string();
         const std::string bind = entry.bind_root.empty() ? std::string{} : entry.bind_root.string();
 
         if (entry.kind == ModEntryKind::NewOutfit) {
-            if (model.empty()) { ++failed; continue; }
+            if (model_file.empty() || model_bind.empty() || model_bind.starts_with("../")) { ++failed; continue; }
             const auto id = registry.register_mod_costume(entry.character, entry.display_name,
-                                                           entry.owner_mod, model, entry.config);
+                                                           entry.owner_mod, model_bind, entry.config);
             if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                                     model, description, bind, assets, entry.config_valid)) {
+                                                     model_bind, model_file, description, bind, assets, entry.config_valid)) {
                 ++failed;
                 continue;
             }

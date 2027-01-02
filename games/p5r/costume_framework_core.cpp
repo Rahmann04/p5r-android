@@ -186,7 +186,8 @@ bool Registry::update_costume(uint16_t id, const CostumeConfig& config, std::str
 }
 
 bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
-                                    const CostumeConfig& config, const std::string& model_path,
+                                    const CostumeConfig& config, const std::string& model_bind_path,
+                                    const std::string& model_file_path,
                                     const std::string& description_path, const std::string& bind_root,
                                     const std::map<std::string, std::string>& assets,
                                     bool has_config) {
@@ -198,8 +199,10 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
     if (has_config) record.config = config;
     if (has_config && config.has_name)
         record.name = config.name;
-    if (!model_path.empty())
-        record.model_bind_path = model_path;
+    if (!model_bind_path.empty())
+        record.model_bind_path = model_bind_path;
+    if (!model_file_path.empty())
+        record.model_file_path = model_file_path;
     if (!description_path.empty())
         record.description_path = description_path;
     if (!bind_root.empty())
