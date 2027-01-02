@@ -17,7 +17,7 @@ struct CostumeRecord {
  // Immutable built-in identity; config.name may change the displayed name.
  std::string catalog_name;
  std::string owner_mod,model_bind_path,model_file_path,description_path,bind_root;
- std::map<std::string,std::string> assets;
+ std::map<std::string,std::string> assets,bind_assets;
 };
 class Registry {
 public:
@@ -34,7 +34,7 @@ public:
                          const std::string& model_bind_path,const std::string& model_file_path,
                          const std::string& description_path,
                          const std::string& bind_root,const std::map<std::string,std::string>& assets,
-                         bool has_config);
+                         const std::map<std::string,std::string>& bind_assets,bool has_config);
  bool set_enabled(uint16_t,bool);
  void set_character_asset_profile(Character,uint8_t);
  const CostumeRecord* find(uint16_t) const;
