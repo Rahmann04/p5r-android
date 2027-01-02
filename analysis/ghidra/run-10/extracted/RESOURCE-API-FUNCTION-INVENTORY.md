@@ -29,6 +29,19 @@ This inventory combines the Run 10 function index with direct caller references 
 - `0x8A7EF0` is used as a distinct path/data helper by several resource state machines; its exact contract is not established.
 - `0x8A79D0` has a substantial body size (984 bytes) but no caller in the candidate export. It is a high-priority candidate for future inspection, not a confirmed bind API.
 
+## Newly extracted consumer evidence
+
+`FUN_7100B3B3C0` is now preserved in `character-asset-consumers.txt`. It directly builds the field-character GAP path and invokes:
+
+- `FUN_71008A7EF0(path, output)` before opening the resource;
+- `FUN_71008A7990(path, 0)` to obtain a retained resource value;
+- `FUN_71008A7DB0(handle)` as a readiness/status check;
+- `FUN_71008A7920()` on completion/release paths.
+
+This is the strongest currently extracted link between character GAP loading and the shared resource API family. It still does not prove the wrapper implementations, the meaning of the second argument, or whether any wrapper is CRI `AddBind`.
+
+Additional consumer examples are preserved: `FUN_7100E05690` (EMT GAP path selection) and `FUN_7100960930` (Persona GT GAP descriptor queued via `fclCmbModel`). They broaden the character-asset path map but do not identify an equipped-outfit getter/setter.
+
 ## Limits
 
 The 330-function candidate export does not include the bodies for these resource API functions. The function index proves that the functions exist and provides their sizes; it does not expose their machine instructions, calling convention, argument meanings, or internal calls. The small wrapper sizes suggest some entries may be thunks, but size alone is insufficient to classify them.
