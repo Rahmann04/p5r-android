@@ -78,3 +78,33 @@ Run 15 decompiled both wrapper bodies and their bounded direct callees. The deco
 This changes the interpretation of the wrappers: 0x71008A7990 and 0x71008A79C0 are not proven direct OS/HLE file-open functions. Their visible bodies are path-keyed resource-entry lookup/registration layers that delegate acquisition to a further manager. Descriptor builders 0x7100E23100 and 0x7100E23180 call 0x7100E20150 and 0x7100E21260 before falling back to these wrappers. Resource state machines supply generated asset paths.
 
 The remaining backend boundary is still unresolved: follow the manager helpers and their deeper callees to identify the actual CRI binder/filesystem operation, returned resource object contract, matching release path, read/seek operations, and async completion/ownership. Run 15 reached its 192-function cap; although its log states call depth 3, the exported call graph contains only depth-1 and depth-2 discoveries, so it cannot be treated as a complete trace. Its table-data-xrefs.tsv is empty. Do not hook these wrappers or substitute FILE*, Android descriptors, or HLE File handles based on the current evidence.
+
+
+## Manual native interception candidate assessment (Run 15 artifact)
+
+The existing Run 15 decompilation was re-read at the callsite level; no new Ghidra workflow was run.
+
+### Candidate A — model path formatter: main+0xE22B30
+
+0x7100E22B30 receives an output buffer and decoded resource-key fields, selects a format-string global by resource type, then writes the generated path through the game's sprintf function. Type 1 and type 2 share the character-model path format. It is called by 0x7100DF2910, 0x7100DF3B10, 0x7100E0F160, 0x7100E0FA80 and 0x7100AE0B50.
+
+Assessment: this is the best narrow candidate to replace the *path-selection role* of a PC Costume Framework hook. A post-original hook could inspect the generated model path and rewrite only supported costume model assets. This does not yet replace CRI bind semantics: the 16-bit key is not proven to be the equipped costume ID, the output buffer contract must be validated, and the resource manager must accept the rewritten path.
+
+### Candidate B — shared resource-entry lookup: main+0x8A7990 / main+0x8A79C0
+
+Both wrappers normalize/copy the requested path, compute a byte-sum/hash-like key, search a global linked list by key plus normalized-path equality, increment the entry reference count on a hit, or allocate/link a new entry on a miss. The miss path calls manager helpers including 0x71008B71B0, 0x71008B7150 and 0x71008B7300.
+
+Assessment: these are the strongest shared path-based interception candidates for broad resource replacement, but they are not proven OS/HLE opens. Their return value is an internal resource entry, not a known FILE*, Android fd, or HLE File. Do not replace that return value or bypass the manager until the helper chain and release/read/seek/async lifecycle are known.
+
+### Candidate C — resource object path-to-entry transition: main+0xE05890
+
+0x7100E05890 chooses a resource slot from the packed resource type, may generate a path through 0x7100E05FD0, calls 0x71008A7990 or 0x71008A79C0, and stores the returned entry at object offset 0x290. This is a narrower caller-side observation point than the broad model state machines, but its resource-object lifecycle is not fully recovered.
+
+### Candidate ranking
+
+1. 0x7100E22B30 — preferred first candidate for path rewriting.
+2. 0x71008A7990 / 0x71008A79C0 — preferred shared resource-path interception layer once its manager contract is recovered.
+3. 0x7100E05890 — useful targeted caller-side observation point.
+4. 0x7100DF2910 / 0x7100DF3B10 — broad fallback points, not preferred for the first hook.
+
+None is yet a safe drop-in replacement for the complete PC hook set. ITEM.TBL's costume section/record mapping, the live equipped-item ID and save/load flow, and the custom manager's backend/read/seek/release/async lifecycle remain unresolved. The Android ModFileResolver only intercepts read-only paths that actually reach HLE nn::fs::OpenFile; Run 15 does not prove these wrappers reach that path. No runtime hook or ABI adapter was added.
