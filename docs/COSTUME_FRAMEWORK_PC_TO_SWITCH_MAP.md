@@ -72,3 +72,12 @@ Their targets are not present in the Run 15 export, so neither is identified as 
 Android code audit also found that `Registry::is_outfit_id` previously accepted `0x7b1e..0x7fff`, outside the PC framework's valid range. This invariant was corrected to the exclusive upper bound `0x7b1e` in commit `21c621773409bb18ecd17efcd8d041de827770db`.
 
 The full consolidated evidence and remaining implementation gates are recorded in `docs/COSTUME_FRAMEWORK_FINAL_AUDIT.md` (and mirrored in the `mewmew/analysis` Run 15 results). No native hook was added; no workflow, build or test was run.
+
+
+## Native table expansion implementation
+
+The table identity is now corroborated: the P5R ITEM.TBL map identifies segment 6 as Outfits with 286 entries, matching the native parser's seventh 0x20-stride section and the PC framework's original 286-entry payload.
+
+A guarded post-parse hook is implemented in `games/p5r/game.cpp` (commit `ea3e73054e57004e685ac6441fc74a7f391bc045`). It calls the original parser, validates count=286 and a non-null data pointer, allocates 2,846 entries using the game's heap allocator (`main+0xfc5f40`), writes the existing PC-compatible builder output into guest memory, then replaces the table pointer/count. It deliberately retains the original 9,152-byte buffer because its release site is still unknown.
+
+This is a real implementation of the virtual outfit table expansion stage. It does not yet implement equipped-item state, names/counts, model binding, local bind selection or the full CRI backend. Build and in-game behavior remain unverified.
