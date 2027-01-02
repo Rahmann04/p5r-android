@@ -55,6 +55,8 @@ int main() {
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
     assert(resolve_model(0x711E));
+    assert(first->resolve_model_file("Joker/Snapshot Suit.gmd") == model.string());
+    assert(!first->resolve_model_file("Joker/unknown.gmd"));
     const auto equipped_model = resolve_equipped_model(Character::Joker, 0x711E);
     assert(equipped_model && equipped_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(equipped_model->host_path == model.string());

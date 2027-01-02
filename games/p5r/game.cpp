@@ -90,6 +90,7 @@ void fputs_logged(CPU& c) {
 uint64_t g_interval_setter = 0;  // the original setter (call(c, it))
 uint64_t g_main_base = 0;
 uint64_t g_itemtbl_parser = 0;  // main+0x89ff30, ITEM.TBL parser trampoline
+uint64_t g_model_path_formatter = 0;  // main+0xe22b30, native model path formatter trampoline
 std::atomic<uint8_t> g_virtual_outfits_state{0};  // 0=not started, 1=installing, 2=installed
 constexpr double kTicks = 19.2e6;  // the system tick the engine times its frames with
 
@@ -777,6 +778,40 @@ NX_HLE("glslcSetAllocator", glslc_nop);
 NX_HLE("glslcGetDefaultOptions", glslc_nop);
 NX_HLE("glslcGetVersion", glslc_nop);
 
+
+// Native model path formatter candidate (P5R US 1.0.0, main+0xe22b30).
+// Existing analysis identifies the ABI as (out, resource_type, field16, field12, field8).
+// Types 1/2 share the character-model path format. The 16-bit field is treated as a
+// costume item ID only when it exactly names a registered outfit for the derived character;
+// otherwise the original formatter output is left untouched. This is deliberately narrow
+// and can be validated in-game without affecting unrelated resource types.
+void costume_model_path_hook(CPU& c) {
+    const uint64_t out = c.x[0];
+    const uint32_t resource_type = static_cast<uint32_t>(c.x[1]);
+    const uint16_t candidate_id = static_cast<uint16_t>(c.x[2]);
+    call(c, g_model_path_formatter);
+    if (!out || (resource_type != 1 && resource_type != 2) ||
+        candidate_id < p5r::costumes::Registry::kFirstRegularOutfit ||
+        candidate_id >= p5r::costumes::Registry::kOutfitEndExclusive)
+        return;
+
+    const uint8_t character_index = static_cast<uint8_t>(
+        (candidate_id - p5r::costumes::Registry::kFirstRegularOutfit) %
+        p5r::costumes::Registry::kCharactersPerSet + 1);
+    const auto character = static_cast<p5r::costumes::Character>(character_index);
+    const auto snapshot = p5r::costumes::runtime_registry();
+    if (!snapshot) return;
+    const auto* record = snapshot->find(candidate_id);
+    if (!record || record->character != character || !record->enabled) return;
+    const auto model = p5r::costumes::resolve_model(candidate_id);
+    if (!model || model->virtual_path.empty() || model->virtual_path.size() >= 0x100) return;
+
+    // The original formatter has already initialized the caller-owned path buffer.
+    // The generated PC-style model bind path is shorter than the formatter's bounded
+    // path buffer in current layouts; retain a strict cap to avoid unbounded writes.
+    std::memcpy(reinterpret_cast<void*>(out), model->virtual_path.c_str(), model->virtual_path.size() + 1);
+}
+
 void game::after_init() {
     set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
         p5r::costumes::initialize_from_mod_roots(roots);
@@ -822,6 +857,9 @@ void game::after_init() {
 
         // Costume table integration must not depend on the optional frame-pacing hook.
         g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
+        g_model_path_formatter = hook_function(m->base + 0xe22b30, costume_model_path_hook);
+        if (!g_model_path_formatter)
+            log("p5r costume framework: model path formatter hook unavailable; costume GMD redirection disabled");
         if (!g_itemtbl_parser)
             log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
 

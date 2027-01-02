@@ -248,3 +248,24 @@ adapters. No such ABI was inferred or patched here.
 
 
 Test expectation correction: invalid equipped IDs fall back to the first active costume when no explicit default is configured. In this fixture that is the registered Joker mod outfit, so both model and local-bind resolution correctly target that mod outfit rather than the built-in default/global bind.
+
+
+## Native model path redirection integration
+
+A guarded hook is now installed at the already-audited P5R US 1.0.0 model path
+formatter candidate (`main+0xe22b30`). It calls the original formatter first,
+then considers only resource types 1/2 and only a 16-bit field that exactly
+matches an enabled registered outfit ID. Character identity is derived from the
+PC outfit ID layout and checked against the registry before replacing the
+caller-owned path with the mod's registered virtual GMD path.
+
+The HLE RomFS resolver now recognizes exact registered costume model paths and
+maps them to their host GMD files. Conflicting model-path mappings are rejected.
+This creates a concrete path from the native model-path request to the existing
+loose-file resolver when the engine's open reaches `nn::fs::OpenFile`.
+
+The 16-bit field's meaning as the equipped costume ID and the caller buffer
+capacity are still hypotheses from the existing native audit, not verified
+contracts. The hook is narrowly guarded and must be checked in-game. CRI paths
+that bypass HLE `nn::fs::OpenFile` will still need a separate backend adapter.
+No decompilation, build, or test execution was performed.

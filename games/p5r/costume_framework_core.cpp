@@ -287,6 +287,21 @@ std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id)
     return ResolvedCostumeModel{costume->model_bind_path, costume->model_file_path};
 }
 
+std::optional<std::string> Registry::resolve_model_file(const std::string& virtual_path) const {
+    if (virtual_path.empty()) return std::nullopt;
+    std::optional<std::string> match;
+    for (const auto& [id, costume] : records_) {
+        if (!costume.enabled || costume.model_bind_path.empty() || costume.model_file_path.empty())
+            continue;
+        if (costume.model_bind_path != virtual_path)
+            continue;
+        if (match && *match != costume.model_file_path)
+            return std::nullopt;
+        match = costume.model_file_path;
+    }
+    return match;
+}
+
 std::optional<std::string> Registry::resolve_asset(uint16_t costume_id,
                                                    const std::string& asset_name) const {
     const CostumeRecord* costume = find(costume_id);

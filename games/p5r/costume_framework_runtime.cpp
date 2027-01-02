@@ -194,9 +194,17 @@ std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_
     return snapshot ? snapshot->resolve_global_bind_asset(virtual_path) : std::nullopt;
 }
 
+std::optional<std::string> resolve_runtime_model_file(const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_model_file(virtual_path) : std::nullopt;
+}
+
 std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path) {
     const auto snapshot = runtime_registry();
     if (!snapshot) return std::nullopt;
+
+    // Costume model paths are exact registry-owned virtual paths; reject collisions in Registry.
+    if (auto model = snapshot->resolve_model_file(virtual_path)) return model;
 
     // Global bind files have the same precedence as the PC framework's global AddBind map.
     if (auto global = snapshot->resolve_global_bind_asset(virtual_path))
