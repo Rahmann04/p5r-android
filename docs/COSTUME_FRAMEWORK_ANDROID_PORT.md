@@ -193,3 +193,26 @@ The isolated core mirrors the PC character enum values (1..10), item-ID layout, 
 - Native outfit menu/equipment/save-load function mapping: unresolved.
 - Switch ITEM.TBL expansion and virtual section loader: unresolved.
 - Android build and in-game outfit test: not performed.
+
+
+## Stage 2 implementation committed: built-in costume catalog
+
+The native registry now mirrors the PC framework's 27 built-in costume sets for all 10 characters, including:
+- the exact character enum values 1..10 and item-ID ordering;
+- per-character default costume names;
+- special Catherine, Butler Suit, Yumizuki, Morgana, and Akechi names;
+- the original disabled-state rules for Morgana, Akechi, Futaba, Sumire, Loungewear, Yumizuki High, and Moonlight Outfit;
+- the special Akechi Dark Suit record at `0x700D`.
+
+The core still deliberately does not allocate the 256 mod slots as records at startup. It allocates the first free slot per character when a real GMD is registered, matching the PC factory's `GetAvailableModCostume` behavior.
+
+The unit-test source now checks representative built-in names/disabled states and the mod slot boundary. It remains unexecuted until a build/test environment is available.
+
+## Ghidra target list update
+
+The targeted export now also includes:
+- `main+0x8A92E0`: the CRI CPK binder already hooked by P5R Android;
+- `main+0xFC5190`: the function used by the table loader to open table files;
+- `main+0xE23100` and `main+0xE23180`: downstream asset/file lookup candidates.
+
+These are added to the forced decompilation and direct-caller export. The workflow remains manual-only; no analysis run has yet been started from these script changes.
