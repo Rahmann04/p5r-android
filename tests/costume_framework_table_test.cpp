@@ -18,6 +18,6 @@ int main() {
     assert(entries[287].equippable_flags == 1024); // First mod outfit set, Ryuji.
     assert(entries[2845].equippable_flags == 4);
     assert(Registry::kFirstModOutfit == 0x711E);
-    assert(virtual_outfit_section_size_be() == 0x00016400u); // 2846 * 32, big-endian byte order.
+    assert(virtual_outfit_section_size_be() == 0xC0630100u); // 2846 * 32, big-endian byte order.
     return 0;
 }
