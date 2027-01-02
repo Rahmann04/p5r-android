@@ -1,0 +1,68 @@
+#include "costume_framework_core.h"
+
+#include <cassert>
+#include <cstdint>
+#include <string>
+
+using namespace nx::p5r::costumes;
+
+int main() {
+    Registry registry;
+
+    // Character enum and table order must match the PC framework (1..10).
+    assert(Registry::item_id_for(0, Character::Joker) == 0x7010);
+    assert(Registry::item_id_for(0, Character::Sumire) == 0x7019);
+    assert(Registry::is_outfit_id(0x700D));
+    assert(!Registry::is_outfit_id(0x8000));
+    assert(Registry::is_mod_outfit_id(0x711E));
+    assert(!Registry::is_mod_outfit_id(0x711D));
+
+    CostumeConfig config;
+    auto first = registry.register_mod_costume(Character::Joker, "Neon Suit", "PackA",
+                                               "costumes/Joker/Neon Suit.gmd", config);
+    assert(first && *first == 0x711E);
+    assert(registry.is_active(*first));
+    assert(registry.find(*first)->name == "Neon Suit");
+
+    // Slot allocation is per character and does not collide across character entries.
+    auto ryuji = registry.register_mod_costume(Character::Ryuji, "Street Gear", "PackA",
+                                               "costumes/Ryuji/Street Gear.gmd", config);
+    assert(ryuji && *ryuji == 0x711F);
+
+    // Character asset profile mismatch makes the outfit inactive.
+    registry.set_character_asset_profile(Character::Joker, 2);
+    assert(!registry.is_active(*first));
+    assert(registry.resolve_equipped(Character::Joker, *first) == 0x7010);
+
+    CostumeConfig profile_two;
+    profile_two.character_assets = 2;
+    auto second = registry.register_mod_costume(Character::Joker, "Night Suit", "PackB",
+                                                "costumes/Joker/Night Suit.gmd", profile_two);
+    assert(second && registry.is_active(*second));
+
+    // Default costume wins over first-active fallback.
+    CostumeConfig marked_default = profile_two;
+    marked_default.is_default = true;
+    auto preferred = registry.register_mod_costume(Character::Joker, "Preferred", "PackC",
+                                                   "costumes/Joker/Preferred.gmd", marked_default);
+    assert(preferred);
+    assert(registry.resolve_equipped(Character::Joker, 0x7FFF) == *preferred);
+
+    // Disabling the preferred mod returns to the first remaining active costume.
+    assert(registry.set_enabled(*preferred, false));
+    assert(registry.resolve_equipped(Character::Joker, 0x7FFF) == *second);
+
+    // Capacity is 256 additional sets for each character.
+    Registry full;
+    for (uint16_t i = 0; i < Registry::kModOutfitSets; ++i) {
+        auto id = full.register_mod_costume(Character::Joker, "Costume", "CapacityTest",
+                                            "costume.gmd");
+        assert(id);
+    }
+    assert(!full.register_mod_costume(Character::Joker, "Overflow", "CapacityTest",
+                                      "overflow.gmd"));
+    assert(full.register_mod_costume(Character::Ann, "Independent", "CapacityTest",
+                                     "ann.gmd"));
+
+    return 0;
+}
