@@ -216,3 +216,28 @@ The targeted export now also includes:
 - `main+0xE23100` and `main+0xE23180`: downstream asset/file lookup candidates.
 
 These are added to the forced decompilation and direct-caller export. The workflow remains manual-only; no analysis run has yet been started from these script changes.
+
+
+## Stage 3 implementation committed: isolated mod discovery
+
+Added `costume_framework_mods.h/.cpp` and a separate discovery test target. The scanner consumes an ordered list of existing LayeredFS roots, with low priority first, and recognizes:
+
+- the ten original English character folder names (case-insensitive);
+- top-level `.gmd` files as new outfit candidates;
+- subfolders containing `costume.gmd` as existing-outfit replacement candidates;
+- optional per-folder `bind/` directories for replacement candidates;
+- regular files/directories only; symlink entries are rejected.
+
+The scanner is intentionally discovery-only. It does not modify the registry, parse `config.yaml`, bind CRI files, rewrite ITEM.TBL, or install hooks. Existing-outfit candidate matching still needs the original PC canonical-name rules before it can update a built-in record. Root order is preserved exactly so the later registration stage can allocate slots in the same effective priority order as LayeredFS.
+
+The current `hle_fs.cpp` keeps `g_mod_roots` private inside its anonymous namespace and invokes `scan_mods()` while holding `g_fs` during `MountRom`. Do not call back into HLE filesystem operations while that lock is held. The next integration step should expose a one-way snapshot of the already-scanned roots after the lock is released, or use a callback that only copies root paths and does not perform filesystem I/O under `g_fs`.
+
+## Updated implementation status
+
+- Stage 1-2 native registry/catalog: committed; tests authored but not executed.
+- Stage 3 mod folder discovery: committed; tests authored but not executed.
+- Scanner-to-registry factory/config mapping: not yet implemented.
+- CRI loose-file binding and ARM64 BindFiles equivalent: unresolved; no runtime binds installed.
+- Switch ITEM.TBL virtual section: not implemented pending Switch layout proof.
+- Outfit equipment/menu/save-load and asset hooks: not implemented pending Ghidra mapping and ARM64 ABI proof.
+- No build or workflow was triggered by these commits.
