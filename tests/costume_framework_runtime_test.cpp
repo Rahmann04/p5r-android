@@ -45,7 +45,11 @@ int main() {
     const std::shared_ptr<const Registry> second = runtime_registry();
     assert(second && second.get() != first.get());
     assert(!second->find(0x711E));
+    assert(!resolve_model(0x711E));
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
     assert(first->resolve_model(0x711E));
+    assert(resolve_model(0x711E));
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     fs::remove_all(base, ec);
     return 0;
 }

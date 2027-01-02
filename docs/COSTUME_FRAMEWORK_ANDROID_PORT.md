@@ -409,3 +409,10 @@ This makes registry metadata consumable by future verified ARM64 asset adapters.
 ## Named-asset key canonicalization — 2027-01-02
 
 Named asset keys are now normalized to lowercase when metadata enters the registry, not only when queried. This makes the documented case-insensitive lookup contract hold for all registry callers, including callers that supply mixed-case keys. Duplicate keys differing only by case resolve deterministically using the same later-entry-wins rule as metadata overlays.
+
+
+## Runtime resolver facade — 2027-01-02
+
+The costume runtime now exposes a read-only facade for equipment fallback, model mapping, named assets, descriptions, and CRI bind assets. Each operation retains one immutable registry snapshot for the duration of the lookup. Future verified game hooks can use this facade without managing snapshot lifetime or retaining pointers into a registry that may be replaced during a mod rescan.
+
+The facade is an integration boundary only. It does not install game hooks or redirect game resource loads; ARM64 consumers remain disabled until their function and ABI contracts are established.

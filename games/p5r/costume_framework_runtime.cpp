@@ -86,4 +86,29 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
     registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
                               std::memory_order_release);
 }
+uint16_t resolve_equipped(Character character, uint16_t requested_item_id) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_equipped(character, requested_item_id) : requested_item_id;
+}
+
+std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_model(item_id) : std::nullopt;
+}
+
+std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& asset_name) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_asset(item_id, asset_name) : std::nullopt;
+}
+
+std::optional<std::string> resolve_description(uint16_t item_id) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_description(item_id) : std::nullopt;
+}
+
+std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_bind_asset(item_id, virtual_path) : std::nullopt;
+}
+
 }
