@@ -2,97 +2,93 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <fstream>
 #include <iterator>
 #include <system_error>
 #include <utility>
 namespace nx::p5r::costumes {
-namespace fs = std::filesystem;
+namespace fs=std::filesystem;
 namespace {
-struct CharacterFolder { const char* name; Character character; };
+struct CharacterFolder{const char*name;Character character;};
 constexpr std::array<CharacterFolder,10> kCharacters{{
- {"Joker",Character::Joker},{"Ryuji",Character::Ryuji},{"Morgana",Character::Morgana},
- {"Ann",Character::Ann},{"Yusuke",Character::Yusuke},{"Makoto",Character::Makoto},
- {"Haru",Character::Haru},{"Futaba",Character::Futaba},{"Akechi",Character::Akechi},{"Sumire",Character::Sumire}
+ {"Joker",Character::Joker},{"Ryuji",Character::Ryuji},{"Morgana",Character::Morgana},{"Ann",Character::Ann},{"Yusuke",Character::Yusuke},
+ {"Makoto",Character::Makoto},{"Haru",Character::Haru},{"Futaba",Character::Futaba},{"Akechi",Character::Akechi},{"Sumire",Character::Sumire}
 }};
 constexpr std::array<const char*,13> kNamedAssets{{
- "aoa_goodbye.bcd","futaba_skill.bcd","futaba_goodbye_1.bcd","futaba_goodbye_2.bcd",
- "futaba_goodbye_3.bcd","battle_cutin.dds","aoa_portrait.dds","melee_weapon.gmd",
- "melee_weapon_r.gmd","melee_weapon_l.gmd","ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd"
+ "aoa_goodbye.bcd","futaba_skill.bcd","futaba_goodbye_1.bcd","futaba_goodbye_2.bcd","futaba_goodbye_3.bcd",
+ "battle_cutin.dds","aoa_portrait.dds","melee_weapon.gmd","melee_weapon_r.gmd","melee_weapon_l.gmd",
+ "ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd"
 }};
-std::string lower_ascii(std::string s) {
- for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+std::string trim(std::string s){
+ auto ws=[](unsigned char c){return std::isspace(c)!=0;};
+ while(!s.empty()&&ws(static_cast<unsigned char>(s.front())))s.erase(s.begin());
+ while(!s.empty()&&ws(static_cast<unsigned char>(s.back())))s.pop_back();
  return s;
 }
-bool has_gmd_extension(const fs::path& p){return lower_ascii(p.extension().string())==".gmd";}
-bool safe_regular_file(const fs::path& p){
- std::error_code ec;const auto s=fs::symlink_status(p,ec);
- return !ec&&fs::is_regular_file(s)&&!fs::is_symlink(s);
+std::string lower(std::string s){for(char&c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;}
+std::string unquote(std::string s){
+ s=trim(std::move(s));if(s.size()>=2&&((s.front()=='"'&&s.back()=='"')||(s.front()=='\''&&s.back()=='\'')))return s.substr(1,s.size()-2);return s;
 }
-bool safe_directory(const fs::path& p){
- std::error_code ec;const auto s=fs::symlink_status(p,ec);
- return !ec&&fs::is_directory(s)&&!fs::is_symlink(s);
-}
-std::string utf8_name(const fs::path& p){
- const auto v=p.filename().u8string();return std::string(v.begin(),v.end());
-}
-bool has_any_file(const fs::path& dir){
- std::error_code ec;
- for(fs::directory_iterator it(dir,ec),end;!ec&&it!=end;it.increment(ec))
-  if(safe_regular_file(it->path())||safe_directory(it->path()))return true;
+bool parse_bool(const std::string&v,bool&out){const auto s=lower(trim(v));if(s=="true"){out=true;return true;}if(s=="false"){out=false;return true;}return false;}
+bool parse_assets(const std::string&v,uint8_t&out){
+ const auto s=lower(trim(v));if(s=="default"){out=0;return true;}
+ if(s.rfind("slot_",0)==0){try{const int n=std::stoi(s.substr(5));if(n>=1&&n<=16){out=static_cast<uint8_t>(n);return true;}}catch(...){}}
+ try{const int n=std::stoi(s);if(n>=0&&n<=16){out=static_cast<uint8_t>(n);return true;}}catch(...){}
  return false;
 }
-void collect_optional_files(ModEntry& item,const fs::path& folder){
- if(!safe_directory(folder))return;
- const fs::path config=folder/"config.yaml",description=folder/"description.msg";
- if(safe_regular_file(config))item.config_file=config;
- if(safe_regular_file(description))item.description_file=description;
- const fs::path bind=folder/"bind";if(safe_directory(bind))item.bind_root=bind;
- for(const char* name:kNamedAssets){const fs::path asset=folder/name;
-  if(safe_regular_file(asset))item.assets.emplace(name,asset);}
+// Deliberately supports the framework's flat scalar config keys only, not arbitrary YAML.
+bool parse_config(const fs::path&path,CostumeConfig&config,std::vector<std::string>&warnings){
+ std::ifstream in(path);if(!in){warnings.push_back("Cannot read config: "+path.string());return false;}
+ std::string line;size_t line_no=0;bool valid=true;
+ while(std::getline(in,line)){++line_no;const auto hash=line.find('#');if(hash!=std::string::npos)line.erase(hash);
+  line=trim(std::move(line));if(line.empty())continue;const auto colon=line.find(':');
+  if(colon==std::string::npos){warnings.push_back("Unsupported config line "+std::to_string(line_no)+": "+path.string());valid=false;continue;}
+  const auto key=lower(trim(line.substr(0,colon)));const auto value=unquote(line.substr(colon+1));
+  if(key=="name"){config.name=value;config.has_name=!value.empty();}
+  else if(key=="is_default"){if(!parse_bool(value,config.is_default)){warnings.push_back("Invalid is_default at "+path.string());valid=false;}}
+  else if(key=="character_assets"){if(!parse_assets(value,config.character_assets)){warnings.push_back("Invalid character_assets at "+path.string());valid=false;}}
+ }
+ return valid;
 }
-void scan_character(const fs::path& char_root,const fs::path& costume_root,
- const std::string& owner,Character character,ModScanResult& result){
- std::vector<ModEntry> found;std::error_code ec;
- fs::directory_iterator it(char_root,ec),end;
- if(ec){result.warnings.push_back("Cannot enumerate character folder: "+char_root.string());return;}
- for(;it!=end;it.increment(ec)){
-  if(ec){result.warnings.push_back("Directory enumeration stopped: "+char_root.string());break;}
-  const fs::path path=it->path();
-  if(safe_regular_file(path)&&has_gmd_extension(path)){
-   ModEntry item;item.character=character;item.kind=ModEntryKind::NewOutfit;
-   item.owner_mod=owner;item.display_name=path.stem().string();item.costume_root=costume_root;
-   item.model_file=path;collect_optional_files(item,path.parent_path()/path.stem());
-   found.push_back(std::move(item));continue;
-  }
-  if(!safe_directory(path)||!has_any_file(path))continue;
-  ModEntry item;item.character=character;item.kind=ModEntryKind::ExistingOutfitReplacement;
-  item.owner_mod=owner;item.display_name=utf8_name(path);item.costume_root=costume_root;
-  const fs::path model=path/"costume.gmd";if(safe_regular_file(model))item.model_file=model;
-  collect_optional_files(item,path);found.push_back(std::move(item));
+bool gmd(const fs::path&p){return lower(p.extension().string())==".gmd";}
+bool regular(const fs::path&p){std::error_code e;auto s=fs::symlink_status(p,e);return !e&&fs::is_regular_file(s)&&!fs::is_symlink(s);}
+bool directory(const fs::path&p){std::error_code e;auto s=fs::symlink_status(p,e);return !e&&fs::is_directory(s)&&!fs::is_symlink(s);}
+std::string filename(const fs::path&p){auto v=p.filename().u8string();return std::string(v.begin(),v.end());}
+bool has_any(const fs::path&p){std::error_code e;for(fs::directory_iterator i(p,e),end;!e&&i!=end;i.increment(e))if(regular(i->path())||directory(i->path()))return true;return false;}
+void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
+ if(!directory(folder))return;const fs::path cfg=folder/"config.yaml",desc=folder/"description.msg";
+ if(regular(cfg)){item.config_file=cfg;parse_config(cfg,item.config,result.warnings);}
+ if(regular(desc))item.description_file=desc;
+ const fs::path bind=folder/"bind";if(directory(bind))item.bind_root=bind;
+ for(const char*n:kNamedAssets){const fs::path p=folder/n;if(regular(p))item.assets.emplace(n,p);}
+}
+void scan_character(const fs::path&root,const fs::path&costumes,const std::string&owner,Character ch,ModScanResult&r){
+ std::vector<ModEntry> found;std::error_code ec;fs::directory_iterator it(root,ec),end;
+ if(ec){r.warnings.push_back("Cannot enumerate character folder: "+root.string());return;}
+ for(;it!=end;it.increment(ec)){if(ec){r.warnings.push_back("Directory enumeration stopped: "+root.string());break;}
+  const fs::path p=it->path();
+  if(regular(p)&&gmd(p)){ModEntry e;e.character=ch;e.kind=ModEntryKind::NewOutfit;e.owner_mod=owner;e.display_name=p.stem().string();e.costume_root=costumes;e.model_file=p;collect(e,p.parent_path()/p.stem(),r);found.push_back(std::move(e));continue;}
+  if(!directory(p)||!has_any(p))continue;
+  ModEntry e;e.character=ch;e.kind=ModEntryKind::ExistingOutfitReplacement;e.owner_mod=owner;e.display_name=filename(p);e.costume_root=costumes;
+  const fs::path model=p/"costume.gmd";if(regular(model))e.model_file=model;collect(e,p,r);found.push_back(std::move(e));
  }
  std::sort(found.begin(),found.end(),[](const ModEntry&a,const ModEntry&b){return a.display_name<b.display_name;});
- result.entries.insert(result.entries.end(),std::make_move_iterator(found.begin()),std::make_move_iterator(found.end()));
+ r.entries.insert(r.entries.end(),std::make_move_iterator(found.begin()),std::make_move_iterator(found.end()));
 }
 }
-ModScanResult discover_mod_entries(const std::vector<fs::path>& roots){
- ModScanResult result;
- for(const fs::path& root:roots){
-  ModSource source;source.mod_root=root;source.owner_mod=root.parent_path().filename().string();
-  source.costumes_root=root/"costumes";source.bind_root=root/"bind";
-  source.has_costumes=safe_directory(source.costumes_root);source.has_bind=safe_directory(source.bind_root);
-  if(!source.has_costumes&&!source.has_bind)continue;
-  result.sources.push_back(source);if(!source.has_costumes)continue;
-  std::error_code ec;fs::directory_iterator it(source.costumes_root,ec),end;
-  if(ec){result.warnings.push_back("Cannot enumerate costumes directory: "+source.costumes_root.string());continue;}
-  for(;it!=end;it.increment(ec)){
-   if(ec){result.warnings.push_back("Directory enumeration stopped: "+source.costumes_root.string());break;}
-   if(!safe_directory(it->path()))continue;
-   const std::string folder=lower_ascii(utf8_name(it->path()));
-   const auto ch=std::find_if(kCharacters.begin(),kCharacters.end(),
-    [&](const CharacterFolder& f){return folder==lower_ascii(f.name);});
-   if(ch!=kCharacters.end())scan_character(it->path(),source.costumes_root,source.owner_mod,ch->character,result);
+ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
+ ModScanResult r;
+ for(const auto&root:roots){ModSource s;s.mod_root=root;s.owner_mod=root.parent_path().filename().string();
+  s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root);
+  if(!s.has_costumes&&!s.has_bind)continue;r.sources.push_back(s);if(!s.has_costumes)continue;
+  std::error_code ec;fs::directory_iterator it(s.costumes_root,ec),end;
+  if(ec){r.warnings.push_back("Cannot enumerate costumes directory: "+s.costumes_root.string());continue;}
+  for(;it!=end;it.increment(ec)){if(ec){r.warnings.push_back("Directory enumeration stopped: "+s.costumes_root.string());break;}
+   if(!directory(it->path()))continue;const auto name=lower(filename(it->path()));
+   const auto ch=std::find_if(kCharacters.begin(),kCharacters.end(),[&](const CharacterFolder&f){return name==lower(f.name);});
+   if(ch!=kCharacters.end())scan_character(it->path(),s.costumes_root,s.owner_mod,ch->character,r);
   }
  }
- return result;
+ return r;
 }
-} // namespace nx::p5r::costumes
+}
