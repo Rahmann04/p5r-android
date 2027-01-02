@@ -169,6 +169,30 @@ std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_
     return snapshot ? snapshot->resolve_global_bind_asset(virtual_path) : std::nullopt;
 }
 
+std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    if (!snapshot) return std::nullopt;
+
+    // Global bind files have the same precedence as the PC framework's global AddBind map.
+    if (auto global = snapshot->resolve_global_bind_asset(virtual_path))
+        return global;
+
+    // Character profile payloads share the game's virtual namespace. Resolve only when
+    // exactly one selected profile owns this path; ambiguous matches must fall through
+    // to the original game asset rather than choosing an arbitrary character's file.
+    std::optional<std::string> match;
+    for (uint8_t i = 1; i <= Registry::kCharactersPerSet; ++i) {
+        const auto character = static_cast<Character>(i);
+        const uint8_t profile = snapshot->character_asset_profile(character);
+        if (profile == 0) continue;
+        auto candidate = snapshot->resolve_character_asset(character, profile, virtual_path);
+        if (!candidate) continue;
+        if (match && *match != *candidate) return std::nullopt;
+        match = std::move(candidate);
+    }
+    return match;
+}
+
 uint8_t selected_character_asset_profile(Character character) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->character_asset_profile(character) : 0;
