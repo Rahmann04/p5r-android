@@ -305,3 +305,22 @@ not claim those APIs have been intercepted.
 Observed equipped IDs are stored as atomics and read with acquire/release ordering.
 The native model formatter and HLE filesystem may execute on different emulation
 threads; a plain shared integer array would have introduced a C++ data race.
+
+
+## PC item/equipment behavior adapters
+
+Ported the PC ItemNameHook and ItemCountHook semantics into the native registry facade:
+- Mod costume names prefer the explicit config name, then the registered display name.
+- Built-in costumes without an override preserve the game's original NAME.TBL result.
+- Invalid outfit IDs return the PC framework's fallback label.
+- Active costumes report count 1, inactive/invalid outfit IDs report 0, and non-outfit inventory counts pass through.
+- Costume item count writes are suppressed while ordinary items remain writable.
+
+Added a save-load normalization adapter that applies the registry's valid/default costume fallback
+and publishes the normalized ID for subsequent model and asset requests. The native model-path
+bridge now considers built-in outfit IDs and registered mod IDs, including the reserved Akechi
+Dark Suit entry, instead of only the mod-ID range.
+
+These are source-level compatibility adapters. The game does not yet call the item-name/count
+adapters through independently identified native entry points, and the model formatter's
+16-bit field is still used as the equipped-item context. In-game validation is required.

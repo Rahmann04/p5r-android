@@ -143,6 +143,27 @@ bool set_character_asset_profile(Character character, uint8_t profile) {
                               std::memory_order_release);
     return true;
 }
+std::optional<std::string> resolve_item_name(uint16_t item_id) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_item_name(item_id) : std::nullopt;
+}
+int resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_items) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_item_count(item_id, original_count, unlock_all_items) : original_count;
+}
+bool should_write_item_count(uint16_t item_id) {
+    const auto snapshot = runtime_registry();
+    return !snapshot || snapshot->should_write_item_count(item_id);
+}
+uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id) {
+    const auto snapshot = runtime_registry();
+    const uint8_t raw = static_cast<uint8_t>(character);
+    if (!snapshot || raw < 1 || raw > Registry::kCharactersPerSet) return loaded_item_id;
+    const uint16_t normalized = snapshot->resolve_equipped(character, loaded_item_id);
+    publish_equipped_costume(character, normalized);
+    return normalized;
+}
+
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->resolve_equipped(character, requested_item_id) : requested_item_id;

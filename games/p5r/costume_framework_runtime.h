@@ -16,6 +16,12 @@ uint8_t selected_character_asset_profile(Character character);
 
 // Stable read-only runtime facade. Each call resolves against one retained immutable snapshot.
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id);
+// PC presentation/inventory adapters. Null item name means preserve the game's NAME.TBL result.
+std::optional<std::string> resolve_item_name(uint16_t item_id);
+int resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_items=false);
+bool should_write_item_count(uint16_t item_id);
+// Normalize an equipped costume after a save load and publish it for subsequent asset requests.
+uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id);
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
 // Resolve a character's current model after applying the PC-compatible invalid/disabled-ID fallback.
 std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id);

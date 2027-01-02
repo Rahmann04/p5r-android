@@ -72,6 +72,16 @@ int main() {
     assert(resolve_character_asset(Character::Joker, 1, "GUI/face.bin") == character_asset.string());
     assert(!resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
+    assert(resolve_item_name(0x711E) == std::string("Snapshot Suit"));
+    assert(!resolve_item_name(0x7010)); // preserve original game NAME.TBL text
+    assert(resolve_item_name(0x7FFF) == std::string("UNUSED (Equipping will break game!)"));
+    assert(resolve_item_count(0x711E, 0) == 1);
+    assert(resolve_item_count(0x7FFF, 99) == 0);
+    assert(resolve_item_count(0x7010, 0, true) == 1);
+    assert(resolve_item_count(0x1000, 7) == 7);
+    assert(!should_write_item_count(0x711E));
+    assert(should_write_item_count(0x1000));
+    assert(normalize_loaded_equipped_costume(Character::Joker, 0x7FFF) == 0x711E);
     assert(set_character_asset_profile(Character::Joker, 1));
     assert(selected_character_asset_profile(Character::Joker) == 1);
     assert(resolve_character_asset(Character::Joker, "GUI/face.bin") == character_asset.string());

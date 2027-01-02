@@ -387,6 +387,29 @@ CostumeRecord* Registry::find(uint16_t id) {
     return it == records_.end() ? nullptr : &it->second;
 }
 
+
+std::optional<std::string> Registry::resolve_item_name(uint16_t item_id) const {
+    if (!is_outfit_id(item_id)) return std::nullopt;
+    const CostumeRecord* costume = find(item_id);
+    if (!costume) return std::string("UNUSED (Equipping will break game!)");
+    if (costume->config.has_name && !costume->config.name.empty())
+        return costume->config.name;
+    if (is_mod_outfit_id(item_id) && !costume->name.empty())
+        return costume->name;
+    // Built-in outfits retain the game's NAME.TBL text unless explicitly renamed.
+    return std::nullopt;
+}
+
+int Registry::resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_items) const {
+    if (unlock_all_items) return 1;
+    if (!is_outfit_id(item_id)) return original_count;
+    return is_active(item_id) ? 1 : 0;
+}
+
+bool Registry::should_write_item_count(uint16_t item_id) const {
+    return !is_outfit_id(item_id);
+}
+
 bool Registry::is_active(uint16_t id) const {
     const CostumeRecord* costume = find(id);
     return costume && costume->enabled &&

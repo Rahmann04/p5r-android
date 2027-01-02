@@ -791,20 +791,26 @@ void costume_model_path_hook(CPU& c) {
     const uint16_t candidate_id = static_cast<uint16_t>(c.x[2]);
     call(c, g_model_path_formatter);
     if (!out || (resource_type != 1 && resource_type != 2) ||
-        candidate_id < p5r::costumes::Registry::kFirstRegularOutfit ||
-        candidate_id >= p5r::costumes::Registry::kOutfitEndExclusive)
+        !p5r::costumes::Registry::is_outfit_id(candidate_id))
         return;
 
-    const uint8_t character_index = static_cast<uint8_t>(
-        (candidate_id - p5r::costumes::Registry::kFirstRegularOutfit) %
-        p5r::costumes::Registry::kCharactersPerSet + 1);
-    const auto character = static_cast<p5r::costumes::Character>(character_index);
-    const auto snapshot = p5r::costumes::runtime_registry();
-    if (!snapshot) return;
-    const auto* record = snapshot->find(candidate_id);
-    if (!record || record->character != character || !record->enabled) return;
-    p5r::costumes::publish_equipped_costume(character, candidate_id);
-    const auto model = p5r::costumes::resolve_model(candidate_id);
+    // PC's GetEquip(Character, Costume) is represented here by the outfit ID
+    // carried into the model-path request. Include built-in replacement IDs as well
+    // as virtual mod IDs; the registry decides whether a replacement exists.
+    p5r::costumes::Character character{};
+    if (candidate_id == 0x700D) {
+        character = p5r::costumes::Character::Akechi;
+    } else if (candidate_id >= p5r::costumes::Registry::kFirstRegularOutfit) {
+        const uint8_t character_index = static_cast<uint8_t>(
+            (candidate_id - p5r::costumes::Registry::kFirstRegularOutfit) %
+            p5r::costumes::Registry::kCharactersPerSet + 1);
+        character = static_cast<p5r::costumes::Character>(character_index);
+    } else {
+        return;
+    }
+    const uint16_t normalized_id =
+        p5r::costumes::normalize_loaded_equipped_costume(character, candidate_id);
+    const auto model = p5r::costumes::resolve_equipped_model(character, normalized_id);
     if (!model || model->virtual_path.empty() || model->virtual_path.size() >= 0x100) return;
 
     // The original formatter has already initialized the caller-owned path buffer.
@@ -818,9 +824,8 @@ void game::after_init() {
     set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
         p5r::costumes::initialize_from_mod_roots(roots);
     });
-    // Costume Framework global binds and selected character-profile assets can replace
-    // matching RomFS loose-file opens handled by nn::fs. Per-costume binds still require
-    // the native equipped-outfit source and are intentionally not guessed here.
+    // Costume Framework model, per-costume/global binds and selected character-profile
+    // payloads are routed through the native model context and nn::fs loose-file bridge.
     set_mod_file_resolver([](const std::string& virtual_path) -> std::optional<std::filesystem::path> {
         const auto host_path = p5r::costumes::resolve_runtime_asset(virtual_path);
         if (!host_path || host_path->empty()) return std::nullopt;

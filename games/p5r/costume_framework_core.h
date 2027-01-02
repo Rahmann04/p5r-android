@@ -50,6 +50,10 @@ public:
  // Exact case-insensitive match against immutable built-in catalog identity.
  std::optional<uint16_t> find_game_costume(Character,const std::string& catalog_name) const;
  bool is_active(uint16_t) const;
+ // PC ItemNameHook / ItemCountHook behavior, adapted to the Android registry.
+ std::optional<std::string> resolve_item_name(uint16_t item_id) const;
+ int resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_items=false) const;
+ bool should_write_item_count(uint16_t item_id) const;
  uint16_t resolve_equipped(Character,uint16_t) const;
  std::vector<uint16_t> active_costumes(Character) const;
  void apply_global_bind_assets(const std::map<std::string,std::string>&);
