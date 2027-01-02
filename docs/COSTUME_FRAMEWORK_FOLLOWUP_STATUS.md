@@ -157,3 +157,25 @@ Assessment: these are the strongest shared path-based interception candidates fo
 4. 0x7100DF2910 / 0x7100DF3B10 — broad fallback points, not preferred for the first hook.
 
 None is yet a safe drop-in replacement for the complete PC hook set. ITEM.TBL's costume section/record mapping, the live equipped-item ID and save/load flow, and the custom manager's backend/read/seek/release/async lifecycle remain unresolved. The Android ModFileResolver only intercepts read-only paths that actually reach HLE nn::fs::OpenFile; Run 15 does not prove these wrappers reach that path. No runtime hook or ABI adapter was added.
+
+
+## Follow-up helper audit — Run 15 existing decompilation
+
+Direct inspection of the helper bodies adds these confirmed roles:
+
+- `0x71008B71B0`: computes a rolling hash from the path (multiplier `0x89`), scans entries with a `0x140` stride, checks state/hash and then full path equality with `strcmp`. A matching entry is passed to an indirect helper and returned. This is a path-keyed cache lookup; the indirect helper's exact acquire/reference contract remains unproven.
+- `0x71008B7150`: moves an entry between doubly-linked manager lists and updates its state/count. This is lifecycle bookkeeping, not an open/read operation.
+- `0x71008B7300`: invokes an indirect callback stored at object offset `0x88`. Its target is unknown, so it cannot yet be classified as release/close.
+- `0x71008A7920`: increments an object field, posts a semaphore, and atomically increments a manager counter. This is async completion synchronization, not equipment state.
+
+The ten ITEM.TBL processors remain semantically unnamed. They copy distinct sections to distinct global buffers and byte-swap fixed-stride records. No section is assigned as the costume table based only on stride or function size.
+
+### Updated completion gates
+
+1. **ITEM.TBL schema:** parser and ten section strides are known; costume section, record ID field, and character mapping remain unproven.
+2. **Equipped costume:** packed resource-key decoding is known at the consumer side; its producer/writer, live equipped-item state, and save/load flow remain unproven.
+3. **CRI/resource backend:** cache lookup and list ownership are clearer; actual backing open/read/seek/release and async callback contracts remain unproven.
+4. **Android bridge:** no proof yet that this engine manager reaches HLE `nn::fs::OpenFile`; current ModFileResolver is not established as the CRI backend replacement.
+5. **Safe hook:** formatter remains the narrowest model-path candidate, but key meaning, buffer contract, ABI, downstream path acceptance, and resource lifetime still need proof.
+
+No speculative hook was added. No Android runtime source was changed, and no workflow/build/test was run.
