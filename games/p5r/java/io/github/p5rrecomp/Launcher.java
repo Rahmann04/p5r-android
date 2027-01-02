@@ -2244,7 +2244,8 @@ public class Launcher extends Activity {
                 || new File(dir, "field").isDirectory()
                 || new File(dir, "app_config").isDirectory()
                 || new File(dir, "costumes").isDirectory()
-                || new File(dir, "characters").isDirectory();
+                || new File(dir, "characters").isDirectory()
+                || new File(dir, "bind").isDirectory();
     }
 
     private String modKindLabel(String name) {
