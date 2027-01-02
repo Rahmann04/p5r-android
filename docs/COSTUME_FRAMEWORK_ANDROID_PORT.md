@@ -339,3 +339,10 @@ Remaining native blockers:
 No PC x64 signatures or PC hook implementations are to be copied into Android. Native hooks require verified P5R 1.0.0 ARM64 addresses, ABI/register contracts, and object layouts. Until those are established, the native port must keep the affected integration points isolated and inactive.
 
 Verification status for this update: source-level changes committed; unit tests and Android build have not been executed. No workflow was dispatched.
+
+
+## Native bind-path validation hardening (2027-01-02)
+
+The native scanner now validates every discovered per-costume and global bind destination as a relative CRI virtual path component-by-component. Rooted paths, empty/dot components, parent traversal components, backslashes, and colon-bearing components are rejected before insertion into the registry. This is stricter than checking only a leading `../`, which could miss embedded traversal such as `MODEL/../../outside.bin`.
+
+This is a defensive discovery-layer change only. It does not claim to implement PC `ICriFsRedirectorApi.AddBind`: the Android runtime still has no verified CRI loose-file consumer for these registry entries. The PC framework's x64 hooks and its ITEM.TBL file-rewrite routine must not be copied directly into the ARM64 runtime. The PC `ItemTbl.WriteItemTbl` routine also relies on fixed file offsets and an assumed original section size; a native implementation needs the actual loaded ITEM.TBL section layout and bounds verified against the target game build before changing data.

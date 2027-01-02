@@ -74,6 +74,17 @@ bool gmd(const fs::path&p){return lower(p.extension().string())==".gmd";}
 bool regular(const fs::path&p){std::error_code e;auto s=fs::symlink_status(p,e);return !e&&fs::is_regular_file(s)&&!fs::is_symlink(s);}
 bool directory(const fs::path&p){std::error_code e;auto s=fs::symlink_status(p,e);return !e&&fs::is_directory(s)&&!fs::is_symlink(s);}
 std::string filename(const fs::path&p){auto v=p.filename().u8string();return std::string(v.begin(),v.end());}
+// CRI bind destinations are virtual paths, never host paths. Reject rooted paths and
+// traversal components before they enter the registry; checking only a "../" prefix
+// misses embedded traversal such as "MODEL/../../outside.bin".
+bool safe_virtual_path(const fs::path& relative){
+ if(relative.empty()||relative.is_absolute()||relative.has_root_name()||relative.has_root_directory())return false;
+ for(const auto& component:relative){
+  const std::string part=component.generic_string();
+  if(part.empty()||part=="."||part==".."||part.find('\\\\')!=std::string::npos||part.find(':')!=std::string::npos)return false;
+ }
+ return true;
+}
 bool has_any(const fs::path&p){std::error_code e;for(fs::directory_iterator i(p,e),end;!e&&i!=end;i.increment(e))if(regular(i->path())||directory(i->path()))return true;return false;}
 void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
  if(!directory(folder))return;const fs::path cfg=folder/"config.yaml",desc=folder/"description.msg";
@@ -89,9 +100,9 @@ void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
    if(ec){result.warnings.push_back("Costume bind enumeration stopped: "+bind.string());break;}
    const fs::path file=it->path();
    if(!regular(file))continue;
-   const std::string virtual_path=file.lexically_relative(bind).generic_string();
-   if(virtual_path.empty()||virtual_path=="."||virtual_path.starts_with("../")||virtual_path.starts_with("/"))continue;
-   item.bind_assets.insert_or_assign(virtual_path,file);
+   const fs::path relative=file.lexically_relative(bind);
+   if(!safe_virtual_path(relative))continue;
+   item.bind_assets.insert_or_assign(relative.generic_string(),file);
   }
  }
  for(const char*n:kNamedAssets){const fs::path p=folder/n;if(regular(p))item.assets.emplace(n,p);}
@@ -124,9 +135,9 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
     if(bind_ec){r.warnings.push_back("Global bind enumeration stopped: "+bind_root.string());break;}
     const fs::path file=bind_it->path();
     if(!regular(file))continue;
-    const std::string relative=file.lexically_relative(bind_root).generic_string();
-    if(relative.empty()||relative=="."||relative.starts_with("../")||relative.starts_with("/"))continue;
-    s.global_bind_assets.insert_or_assign(relative,file);
+    const fs::path relative=file.lexically_relative(bind_root);
+    if(!safe_virtual_path(relative))continue;
+    s.global_bind_assets.insert_or_assign(relative.generic_string(),file);
    }
   };
   collect_global(s.bind_root);

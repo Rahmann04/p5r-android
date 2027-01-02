@@ -15,6 +15,9 @@ int main(){
  touch(low/"costumes/bind/Content/global-costume.bin");
  touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
  touch(high/"costumes/Joker/Gold Suit.gmd");touch(high/"costumes/Ryuji/Invalid.txt");touch(high/"bind/Content/global.bin");
+ // Host paths must never leak into CRI-relative bind keys.
+ touch(low/"costumes/Joker/Blue Suit/bind/MODEL/normal.bin");
+
  const auto result=discover_mod_entries({low,high});
  assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind);
  assert(result.sources[0].costumes_bind_root==low/"costumes/bind");
@@ -28,8 +31,9 @@ int main(){
   if(e.owner_mod=="LowPack"&&e.character==Character::Joker&&e.kind==ModEntryKind::NewOutfit&&e.display_name=="Blue Suit"){
    new_joker=true;assert(e.config_valid);assert(!e.config_file.empty()&&!e.description_file.empty()&&!e.bind_root.empty());
    assert(e.config.has_name&&e.config.name=="Neon # Joker"&&e.config.is_default&&e.config.character_assets==2);
-   assert(e.bind_assets.size()==1);
+   assert(e.bind_assets.size()==2);
    assert(e.bind_assets.at("Content/sample.bin")==low/"costumes/joker/Blue Suit/bind/Content/sample.bin");
+   assert(e.bind_assets.at("MODEL/normal.bin")==low/"costumes/Joker/Blue Suit/bind/MODEL/normal.bin");
   }
   if(e.owner_mod=="LowPack"&&e.character==Character::Ann&&e.kind==ModEntryKind::ExistingOutfitReplacement){
    ann_override=true;assert(!e.config_valid);assert(e.model_file.empty()&&!e.config_file.empty()&&!e.config.is_default&&e.config.character_assets==0);
