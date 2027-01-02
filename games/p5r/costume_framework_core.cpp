@@ -185,6 +185,29 @@ bool Registry::update_costume(uint16_t id, const CostumeConfig& config, std::str
     return true;
 }
 
+bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
+                                    const CostumeConfig& config, const std::string& model_path,
+                                    const std::string& description_path, const std::string& bind_root,
+                                    const std::map<std::string, std::string>& assets) {
+    auto it = records_.find(id);
+    if (it == records_.end())
+        return false;
+    CostumeRecord& record = it->second;
+    record.owner_mod = owner_mod;
+    record.config = config;
+    if (config.has_name)
+        record.name = config.name;
+    if (!model_path.empty())
+        record.model_bind_path = model_path;
+    if (!description_path.empty())
+        record.description_path = description_path;
+    if (!bind_root.empty())
+        record.bind_root = bind_root;
+    for (const auto& [name, path] : assets)
+        record.assets.insert_or_assign(name, path);
+    return true;
+}
+
 bool Registry::set_enabled(uint16_t id, bool enabled) {
     auto it = records_.find(id);
     if (it == records_.end())

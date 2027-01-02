@@ -1,24 +1,61 @@
 #include "costume_framework_runtime.h"
 #include "costume_framework_mods.h"
 #include <nx/runtime.h>
+
 namespace nx::p5r::costumes {
 void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) {
- static Registry registry;
- registry=Registry{};
- const auto scan=discover_mod_entries(roots);
- size_t costume_sources=0,bind_sources=0,matched_overrides=0,unmatched_overrides=0,new_outfits=0;
- for(const auto& source:scan.sources){
-  costume_sources+=source.has_costumes?1:0;bind_sources+=source.has_bind?1:0;
-  nx::log("p5r costume framework: source=%s costumes=%s bind=%s",
-   source.owner_mod.c_str(),source.has_costumes?"yes":"no",source.has_bind?"yes":"no");
- }
- for(const auto& entry:scan.entries){
-  if(entry.kind==ModEntryKind::NewOutfit){++new_outfits;continue;}
-  if(registry.find_game_costume(entry.character,entry.display_name))++matched_overrides;
-  else ++unmatched_overrides;
- }
- nx::log("p5r costume framework: roots=%zu sources=%zu costume_sources=%zu bind_sources=%zu new_outfits=%zu built_in_overrides=%zu unmatched_override_folders=%zu",
-  roots.size(),scan.sources.size(),costume_sources,bind_sources,new_outfits,matched_overrides,unmatched_overrides);
- for(const auto& warning:scan.warnings)nx::log("p5r costume framework: %s",warning.c_str());
+    static Registry registry;
+    registry = Registry{};
+    const ModScanResult scan = discover_mod_entries(roots);
+    size_t costume_sources = 0, bind_sources = 0;
+    size_t registered_new = 0, applied_overrides = 0, unmatched_overrides = 0, failed = 0;
+
+    for (const ModSource& source : scan.sources) {
+        costume_sources += source.has_costumes ? 1 : 0;
+        bind_sources += source.has_bind ? 1 : 0;
+        nx::log("p5r costume framework: source=%s costumes=%s bind=%s",
+                source.owner_mod.c_str(), source.has_costumes ? "yes" : "no",
+                source.has_bind ? "yes" : "no");
+    }
+
+    // Mod roots are ordered from lower to higher priority by LayeredFS.
+    // Applying entries in scan order preserves that precedence for shared assets.
+    for (const ModEntry& entry : scan.entries) {
+        std::map<std::string, std::string> assets;
+        for (const auto& [name, path] : entry.assets)
+            assets.emplace(name, path.string());
+        const std::string model = entry.model_file.empty() ? std::string{} : entry.model_file.string();
+        const std::string description = entry.description_file.empty() ? std::string{} : entry.description_file.string();
+        const std::string bind = entry.bind_root.empty() ? std::string{} : entry.bind_root.string();
+
+        if (entry.kind == ModEntryKind::NewOutfit) {
+            if (model.empty()) { ++failed; continue; }
+            const auto id = registry.register_mod_costume(entry.character, entry.display_name,
+                                                           entry.owner_mod, model, entry.config);
+            if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
+                                                     model, description, bind, assets)) {
+                ++failed;
+                continue;
+            }
+            ++registered_new;
+            continue;
+        }
+
+        const auto id = registry.find_game_costume(entry.character, entry.display_name);
+        if (!id) { ++unmatched_overrides; continue; }
+        if (!registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
+                                         model, description, bind, assets)) {
+            ++failed;
+            continue;
+        }
+        ++applied_overrides;
+    }
+
+    nx::log("p5r costume framework: roots=%zu sources=%zu costume_sources=%zu bind_sources=%zu "
+            "registered_new=%zu applied_builtin_overrides=%zu unmatched_overrides=%zu failed=%zu",
+            roots.size(), scan.sources.size(), costume_sources, bind_sources,
+            registered_new, applied_overrides, unmatched_overrides, failed);
+    for (const std::string& warning : scan.warnings)
+        nx::log("p5r costume framework: %s", warning.c_str());
 }
 }
