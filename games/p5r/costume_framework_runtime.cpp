@@ -3,8 +3,17 @@
 #include <nx/runtime.h>
 
 namespace nx::p5r::costumes {
-void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) {
+namespace {
+Registry& registry_instance() {
     static Registry registry;
+    return registry;
+}
+}
+
+const Registry& runtime_registry() { return registry_instance(); }
+
+void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) {
+    Registry& registry = registry_instance();
     registry = Registry{};
     const ModScanResult scan = discover_mod_entries(roots);
     size_t costume_sources = 0, bind_sources = 0;

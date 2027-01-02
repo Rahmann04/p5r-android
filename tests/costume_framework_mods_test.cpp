@@ -12,7 +12,7 @@ int main(){
  touch(low/"costumes/joker/Blue Suit/config.yaml","name: \"Neon Joker\"\nis_default: true\ncharacter_assets: Slot_2\n");
  touch(low/"costumes/joker/Blue Suit/description.msg");
  touch(low/"costumes/joker/Blue Suit/bind/Content/sample.bin");
- touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Default\n");
+ touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
  touch(high/"costumes/Joker/Gold Suit.gmd");touch(high/"costumes/Ryuji/Invalid.txt");touch(high/"bind/Content/global.bin");
  const auto result=discover_mod_entries({low,high});
  assert(result.sources.size()==2&&result.sources[0].has_costumes&&!result.sources[0].has_bind);
@@ -21,12 +21,12 @@ int main(){
  for(const auto&e:result.entries){
   if(e.owner_mod=="LowPack"&&e.character==Character::Joker&&e.kind==ModEntryKind::NewOutfit&&e.display_name=="Blue Suit"){
    new_joker=true;assert(!e.config_file.empty()&&!e.description_file.empty()&&!e.bind_root.empty());
-   assert(e.config.has_name&&e.config.name=="Neon Joker"&&e.config.is_default&&e.config.character_assets==2);
+   assert(e.config.has_name&&e.config.name=="Neon # Joker"&&e.config.is_default&&e.config.character_assets==2);
   }
   if(e.owner_mod=="LowPack"&&e.character==Character::Ann&&e.kind==ModEntryKind::ExistingOutfitReplacement){
    ann_override=true;assert(e.model_file.empty()&&!e.config_file.empty()&&!e.config.is_default&&e.config.character_assets==0);
   }
   if(e.owner_mod=="HighPack"&&e.character==Character::Joker&&e.display_name=="Gold Suit")high_joker=true;
  }
- assert(new_joker&&ann_override&&high_joker);fs::remove_all(base,ec);return 0;
+ assert(new_joker&&ann_override&&high_joker);assert(!result.warnings.empty());fs::remove_all(base,ec);return 0;
 }

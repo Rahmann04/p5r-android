@@ -1,6 +1,7 @@
 #include "costume_framework_mods.h"
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cctype>
 #include <fstream>
 #include <iterator>
@@ -30,17 +31,34 @@ std::string unquote(std::string s){
  s=trim(std::move(s));if(s.size()>=2&&((s.front()=='"'&&s.back()=='"')||(s.front()=='\''&&s.back()=='\'')))return s.substr(1,s.size()-2);return s;
 }
 bool parse_bool(const std::string&v,bool&out){const auto s=lower(trim(v));if(s=="true"){out=true;return true;}if(s=="false"){out=false;return true;}return false;}
+bool parse_integer(const std::string& text,int& value){
+ const std::string s=trim(text);if(s.empty())return false;
+ const char* first=s.data();const char* last=first+s.size();
+ const auto parsed=std::from_chars(first,last,value);
+ return parsed.ec==std::errc{}&&parsed.ptr==last;
+}
 bool parse_assets(const std::string&v,uint8_t&out){
  const auto s=lower(trim(v));if(s=="default"){out=0;return true;}
- if(s.rfind("slot_",0)==0){try{const int n=std::stoi(s.substr(5));if(n>=1&&n<=16){out=static_cast<uint8_t>(n);return true;}}catch(...){}}
- try{const int n=std::stoi(s);if(n>=0&&n<=16){out=static_cast<uint8_t>(n);return true;}}catch(...){}
+ if(s.rfind("slot_",0)==0){int n=0;if(parse_integer(s.substr(5),n)&&n>=1&&n<=16){out=static_cast<uint8_t>(n);return true;}return false;}
+ int n=0;if(parse_integer(s,n)&&n>=0&&n<=16){out=static_cast<uint8_t>(n);return true;}
  return false;
+}
+std::string strip_comment(const std::string& line){
+ char quote=0;bool escaped=false;
+ for(size_t i=0;i<line.size();++i){const char c=line[i];
+  if(quote=='"'){if(escaped){escaped=false;continue;}if(c=='\\'){escaped=true;continue;}if(c=='"')quote=0;continue;}
+  if(quote=='\''){if(c=='\'')quote=0;continue;}
+  if(quote)continue;
+  if(c=='"'||c=='\''){quote=c;continue;}
+  if(c=='#')return line.substr(0,i);
+ }
+ return line;
 }
 // Deliberately supports the framework's flat scalar config keys only, not arbitrary YAML.
 bool parse_config(const fs::path&path,CostumeConfig&config,std::vector<std::string>&warnings){
  std::ifstream in(path);if(!in){warnings.push_back("Cannot read config: "+path.string());return false;}
  std::string line;size_t line_no=0;bool valid=true;
- while(std::getline(in,line)){++line_no;const auto hash=line.find('#');if(hash!=std::string::npos)line.erase(hash);
+ while(std::getline(in,line)){++line_no;line=strip_comment(line);
   line=trim(std::move(line));if(line.empty())continue;const auto colon=line.find(':');
   if(colon==std::string::npos){warnings.push_back("Unsupported config line "+std::to_string(line_no)+": "+path.string());valid=false;continue;}
   const auto key=lower(trim(line.substr(0,colon)));const auto value=unquote(line.substr(colon+1));
