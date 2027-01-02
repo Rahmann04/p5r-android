@@ -407,6 +407,36 @@ bool install_virtual_outfit_table(CPU& c, uint64_t expected_count, bool refreshe
         return false;
     }
 
+    // A repeated MountRom scan often publishes an identical registry. Compare the
+    // existing expanded table first so unchanged scans do not allocate another 90 KiB
+    // game-heap block (old blocks cannot yet be released safely).
+    if (expected_count == entries.size()) {
+        bool unchanged = true;
+        for (size_t i = 0; i < entries.size() && unchanged; ++i) {
+            const auto& e = entries[i];
+            const uint64_t src = current_data + i * sizeof(p5r::costumes::VirtualOutfitEntry);
+            unchanged = ld<uint32_t>(src + 0) == e.icon &&
+                ld<uint16_t>(src + 4) == e.unknown0 &&
+                ld<uint16_t>(src + 6) == e.unknown1 &&
+                ld<uint16_t>(src + 8) == e.unknown2 &&
+                ld<uint16_t>(src + 10) == e.equippable_flags &&
+                ld<uint16_t>(src + 12) == e.unknown3 &&
+                ld<uint16_t>(src + 14) == e.unknown4 &&
+                ld<uint16_t>(src + 16) == e.unknown5 &&
+                ld<uint16_t>(src + 18) == e.unknown6 &&
+                ld<uint16_t>(src + 20) == e.unknown7 &&
+                ld<uint16_t>(src + 22) == e.unknown8 &&
+                ld<uint16_t>(src + 24) == e.unknown9 &&
+                ld<uint16_t>(src + 26) == e.unknown10 &&
+                ld<uint16_t>(src + 28) == e.unknown11 &&
+                ld<uint16_t>(src + 30) == e.unknown12;
+        }
+        if (unchanged) {
+            g_virtual_outfits_state.store(2, std::memory_order_release);
+            return true;
+        }
+    }
+
     const uint64_t bytes = entries.size() * sizeof(p5r::costumes::VirtualOutfitEntry);
     CPU allocator = c;
     allocator.x[0] = bytes;
