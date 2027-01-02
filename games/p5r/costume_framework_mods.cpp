@@ -15,10 +15,12 @@ constexpr std::array<CharacterFolder,10> kCharacters{{
  {"Joker",Character::Joker},{"Ryuji",Character::Ryuji},{"Morgana",Character::Morgana},{"Ann",Character::Ann},{"Yusuke",Character::Yusuke},
  {"Makoto",Character::Makoto},{"Haru",Character::Haru},{"Futaba",Character::Futaba},{"Akechi",Character::Akechi},{"Sumire",Character::Sumire}
 }};
-constexpr std::array<const char*,13> kNamedAssets{{
+// Keep this list aligned with CostumeFactory::AddCostumeFiles in the PC framework.
+// These are discovered as optional per-costume payloads; runtime consumers are added separately.
+constexpr std::array<const char*,15> kNamedAssets{{
  "aoa_goodbye.bcd","futaba_skill.bcd","futaba_goodbye_1.bcd","futaba_goodbye_2.bcd","futaba_goodbye_3.bcd",
  "battle_cutin.dds","aoa_portrait.dds","melee_weapon.gmd","melee_weapon_r.gmd","melee_weapon_l.gmd",
- "ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd"
+ "ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd","music.pme","battle.theme.pme"
 }};
 std::string trim(std::string s){
  auto ws=[](unsigned char c){return std::isspace(c)!=0;};
