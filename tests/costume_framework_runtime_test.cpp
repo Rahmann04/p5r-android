@@ -111,6 +111,11 @@ int main() {
     assert(resolve_runtime_asset("CONTENT/shared.bin") == local_bind.string());
     publish_equipped_costume(Character::Joker, 0x711E);
     assert(observed_equipped_costume(Character::Joker) == 0x711E);
+    // Every publisher enforces the same PC-style valid equipped-ID invariant.
+    publish_equipped_costume(Character::Joker, 0x7FFF);
+    assert(observed_equipped_costume(Character::Joker) == 0x711E);
+    publish_equipped_costume(Character::Joker, 0x721E); // Wrong character's slot.
+    assert(observed_equipped_costume(Character::Joker) == 0x711E);
     assert(resolve_runtime_asset("CONTENT/shared.bin") == local_bind.string());
     // The explicit-character adapter follows PC AddBind ordering: a costume-local
     // bind wins over the global bind, then the selected character profile is consulted.
