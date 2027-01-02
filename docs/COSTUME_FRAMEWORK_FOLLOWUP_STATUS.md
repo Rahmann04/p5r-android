@@ -438,3 +438,11 @@ as a permanent one-shot.
 This addresses stale inventory availability after mod rescans. It does not solve
 native item-name/count consumers, equipment setter/save-load, GAP/EMT consumers,
 or the CRI backend path.
+
+
+Repeated mod-root scans now compare the rebuilt virtual outfit records against
+the currently installed expanded table before allocating. If all 2,846 records
+are identical, the existing game-heap table is retained. This avoids accumulating
+another 90 KiB allocation for scans that did not change costume availability.
+Changed tables still use copy-then-swap because the native table reader lifetime
+and release site are not established.
