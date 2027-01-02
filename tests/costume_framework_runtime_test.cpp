@@ -1,0 +1,51 @@
+#include "costume_framework_runtime.h"
+#include <nx/runtime.h>
+
+#include <cassert>
+#include <cstdarg>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <system_error>
+
+namespace nx {
+void log(const char*, ...) {}
+}
+
+using namespace nx::p5r::costumes;
+namespace fs = std::filesystem;
+
+static void touch(const fs::path& path) {
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    out << "gmd";
+}
+
+int main() {
+    const fs::path base = fs::temp_directory_path() / "p5r_costume_runtime_snapshot_test";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    const fs::path root = base / "mods" / "SnapshotPack" / "romfs";
+    const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
+    touch(model);
+
+    initialize_from_mod_roots({root});
+    const std::shared_ptr<const Registry> first = runtime_registry();
+    assert(first);
+    const auto first_id = first->find_game_costume(Character::Joker, "Phantom Suit");
+    assert(first_id);
+    const auto mod_model = first->resolve_model(0x711E);
+    assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
+    assert(mod_model->host_path == model.string());
+
+    // Rebuilding publishes a new registry but must not invalidate readers
+    // that still hold the previous snapshot.
+    fs::remove(model, ec);
+    initialize_from_mod_roots({root});
+    const std::shared_ptr<const Registry> second = runtime_registry();
+    assert(second && second.get() != first.get());
+    assert(!second->find(0x711E));
+    assert(first->resolve_model(0x711E));
+    fs::remove_all(base, ec);
+    return 0;
+}
