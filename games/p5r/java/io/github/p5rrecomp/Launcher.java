@@ -2752,8 +2752,13 @@ public class Launcher extends Activity {
         File target = new File(root, modName);
         File staging = new File(root, ".importing_" + modName);
         try {
-            getContentResolver().takePersistableUriPermission(treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                getContentResolver().takePersistableUriPermission(treeUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // The selected tree remains readable for this immediate import even when the provider
+                // does not offer a persistable grant.
+            }
             if (!target.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())
                     || target.exists() || staging.exists())
                 throw new java.io.IOException("Mod folder already exists or destination is invalid");
