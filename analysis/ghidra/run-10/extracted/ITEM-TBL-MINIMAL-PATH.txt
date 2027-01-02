@@ -1,0 +1,322 @@
+# ITEM.TBL path — minimal existing decompilation
+
+Source: `Rahmann04/mewmew`, branch `costume-framework-analysis`, Run 9 existing export. No new Ghidra analysis was run.
+
+## Why this function is included
+
+`FUN_710089BF90` is the only confirmed table-dispatch state machine in the current curated artifacts that explicitly requests `battle/table/ITEM.TBL`. It selects the ITEM.TBL request when bit 8 of the table mask is set, stores the returned async resource token in state slot `puVar7 + 0x12`, polls all requested tokens, obtains the data pointer/length, and dispatches that buffer to `FUN_710089FF30`.
+
+The Run 10 function index lists `FUN_710089FF30` as a 3,500-byte function, but its body is not present in the existing Run 9 or Run 10 candidate-function exports. Therefore this extraction confirms the loader-to-consumer edge, not the parser's layout or its ARM64 hook contract.
+
+## Directly observed ITEM.TBL flow
+
+1. Request: `thunk_FUN_7100FC5190("battle/table/ITEM.TBL", 0, 0, 0)`.
+2. Store request token: `*(undefined8 *)(puVar7 + 0x12) = uVar5`.
+3. Readiness: `thunk_FUN_7100FC5330()` is polled for every non-null table token.
+4. Data: `thunk_FUN_7100FC5340(token, &iStack_18)` returns a data pointer and writes a length/output value.
+5. Consumer: `FUN_710089FF30()` receives the ITEM.TBL buffer.
+6. Release: `FUN_7100FC5090()` is called for each token in the terminal state.
+
+The decompiler's omitted arguments for some calls and uncertain pointer types mean this is not a usable C++ ABI declaration.
+
+## PC counterpart and ARM64 gap
+
+The PC implementation's `VirtualOutfitsHook` patches two points in the ITEM.TBL section parser: it substitutes a virtual section size, then restores the original section size while redirecting the section pointer to a separately allocated virtual outfit section. That is a parser-level operation, not merely an ITEM.TBL file replacement.
+
+No Switch ARM64 parser body or equivalent two-site control-flow sequence is currently available in the curated artifacts. Do not transplant the PC x64 scan signature, registers, or offsets.
+
+## Exact next extraction target
+
+Only obtain the existing body and direct callers for `FUN_710089FF30`. Do not expand into the other table consumers. Once that body is available, map its section-size read, section-pointer advance, and next-section calculation to the PC two-site hook. Implement only after the corresponding ARM64 instruction boundaries and register contract are verified.
+
+## Extracted source body
+
+```c
+// FUNCTION FUN_710089bf90 @ 710089bf90 size=1612
+// RELEVANT STRINGS: anagementJob::WaitJoinCommunity | battle/table/AICALC.TBL | battle/table/ELSAI.TBL | battle/table/ENCOUNT.TBL | battle/table/EXIST.TBL | battle/table/ITEM.TBL | battle/table/NAME.TBL | battle/table/PERSONA.TBL | battle/table/PLAYER.TBL | battle/table/SKILL.TBL | battle/table/TALKINFO.TBL | battle/table/UNIT.TBL | battle/table/VISUAL.TBL
+
+/* WARNING: Type propagation algorithm not settling */
+
+undefined8 FUN_710089bf90(long param_1)
+
+{
+  uint uVar1;
+  uint uVar2;
+  ushort *puVar3;
+  ulong uVar4;
+  void *__src;
+  undefined8 uVar5;
+  undefined4 uVar6;
+  undefined4 *puVar7;
+  int iStack_18;
+  uint uStack_14;
+  
+  puVar7 = *(undefined4 **)(param_1 + 0x48);
+  switch(*puVar7) {
+  case 0:
+    if (*(char *)((long)puVar7 + 0x69) != '\0') {
+      uVar6 = 1;
+      break;
+    }
+  case 2:
+    uVar6 = 3;
+    break;
+  default:
+    return 0;
+  case 3:
+    uVar1 = puVar7[1];
+    *(undefined8 *)(puVar7 + 0x16) = 0;
+    *(undefined8 *)(puVar7 + 0x18) = 0;
+    *(undefined8 *)(puVar7 + 0x12) = 0;
+    *(undefined8 *)(puVar7 + 0x14) = 0;
+    *(undefined8 *)(puVar7 + 0xe) = 0;
+    *(undefined8 *)(puVar7 + 0x10) = 0;
+    *(undefined8 *)(puVar7 + 10) = 0;
+    *(undefined8 *)(puVar7 + 0xc) = 0;
+    *(undefined8 *)(puVar7 + 6) = 0;
+    *(undefined8 *)(puVar7 + 8) = 0;
+    *(undefined8 *)(puVar7 + 2) = 0;
+    *(undefined8 *)(puVar7 + 4) = 0;
+    if ((uVar1 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/SKILL.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 2) = uVar5;
+    }
+    if ((uVar1 >> 1 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/UNIT.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 4) = uVar5;
+    }
+    if ((uVar1 >> 2 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/ENCOUNT.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 6) = uVar5;
+    }
+    if ((uVar1 >> 3 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/AICALC.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 8) = uVar5;
+    }
+    if ((uVar1 >> 4 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/PERSONA.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 10) = uVar5;
+    }
+    if ((uVar1 >> 5 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/PLAYER.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0xc) = uVar5;
+    }
+    if ((uVar1 >> 6 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/NAME.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0xe) = uVar5;
+    }
+    if ((uVar1 >> 7 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/ELSAI.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0x10) = uVar5;
+    }
+    if ((uVar1 >> 8 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/ITEM.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0x12) = uVar5;
+    }
+    if ((uVar1 >> 9 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/VISUAL.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0x14) = uVar5;
+    }
+    if ((uVar1 >> 10 & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/TALKINFO.TBL",0,0,0);
+      uVar1 = puVar7[1];
+      *(undefined8 *)(puVar7 + 0x16) = uVar5;
+    }
+    if ((uVar1 >> 0xb & 1) != 0) {
+      uVar5 = thunk_FUN_7100fc5190("battle/table/EXIST.TBL",0,0,0);
+      *(undefined8 *)(puVar7 + 0x18) = uVar5;
+    }
+    uVar6 = 4;
+    break;
+  case 4:
+    if (*(char *)(puVar7 + 0x1a) == '\0') {
+      if (*(long *)(puVar7 + 2) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 4) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 6) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 8) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 10) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0xc) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0xe) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0x10) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0x12) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0x14) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0x16) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+      if (*(long *)(puVar7 + 0x18) != 0) {
+        thunk_FUN_7100fc5360();
+      }
+    }
+    else if ((((((*(long *)(puVar7 + 2) != 0) && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0))
+               || ((*(long *)(puVar7 + 4) != 0 && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)
+                   ))) ||
+              ((*(long *)(puVar7 + 6) != 0 && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0))))
+             || ((((*(long *)(puVar7 + 8) != 0 && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)
+                   ) || (((*(long *)(puVar7 + 10) != 0 &&
+                          (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)) ||
+                         ((*(long *)(puVar7 + 0xc) != 0 &&
+                          (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)))))) ||
+                 (((*(long *)(puVar7 + 0xe) != 0 &&
+                   (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)) ||
+                  ((*(long *)(puVar7 + 0x10) != 0 &&
+                   (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)))))))) ||
+            ((((*(long *)(puVar7 + 0x12) != 0 && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0))
+              || ((*(long *)(puVar7 + 0x14) != 0 &&
+                  (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)))) ||
+             (((*(long *)(puVar7 + 0x16) != 0 && (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0))
+              || ((*(long *)(puVar7 + 0x18) != 0 &&
+                  (uVar4 = thunk_FUN_7100fc5330(), (uVar4 & 1) == 0)))))))) {
+      return 0;
+    }
+    uVar6 = 5;
+    break;
+  case 5:
+    if (*(long *)(puVar7 + 2) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 2),&iStack_18);
+      FUN_710089cae0();
+    }
+    if (*(long *)(puVar7 + 4) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 4),&iStack_18);
+      FUN_710089ce40();
+    }
+    if (*(long *)(puVar7 + 6) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 6),&iStack_18);
+      FUN_710089d690();
+    }
+    if (*(long *)(puVar7 + 8) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 8),&iStack_18);
+      FUN_710089dbc0();
+    }
+    if (*(long *)(puVar7 + 10) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 10),&iStack_18);
+      FUN_710089eca0();
+    }
+    if (*(long *)(puVar7 + 0xc) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 0xc),&iStack_18);
+      FUN_710089f310();
+    }
+    if (*(long *)(puVar7 + 0x10) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 0x10),&iStack_18);
+      FUN_710089fbf0();
+    }
+    if (*(long *)(puVar7 + 0x12) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 0x12),&iStack_18);
+      FUN_710089ff30();
+    }
+    if (*(long *)(puVar7 + 0x14) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 0x14),&iStack_18);
+      FUN_71008a0ce0();
+    }
+    if (*(long *)(puVar7 + 0x16) != 0) {
+      __src = (void *)thunk_FUN_7100fc5340(*(long *)(puVar7 + 0x16),&iStack_18);
+      memcpy(&uStack_14,__src,4);
+      uVar1 = (uStack_14 & 0xff00ff00) >> 8 | (uStack_14 & 0xff00ff) << 8;
+      uStack_14 = uVar1 >> 0x10 | uVar1 << 0x10;
+      DAT_71022ab5d0 = (ushort *)thunk_FUN_7100fc5f40((long)(int)uStack_14);
+      DAT_71022ab508 = (undefined2)((ulong)(long)(int)uStack_14 >> 4);
+      memcpy(DAT_71022ab5d0,(void *)((long)__src + 4),(long)(int)uStack_14);
+      puVar3 = DAT_71022ab5d0;
+      uVar1 = (*(uint *)(DAT_71022ab5d0 + 2) & 0xff00ff00) >> 8 |
+              (*(uint *)(DAT_71022ab5d0 + 2) & 0xff00ff) << 8;
+      uVar2 = (*(uint *)(DAT_71022ab5d0 + 4) & 0xff00ff00) >> 8 |
+              (*(uint *)(DAT_71022ab5d0 + 4) & 0xff00ff) << 8;
+      *(uint *)(DAT_71022ab5d0 + 2) = uVar1 >> 0x10 | uVar1 << 0x10;
+      *(uint *)(puVar3 + 4) = uVar2 >> 0x10 | uVar2 << 0x10;
+      uVar1 = (*(uint *)(puVar3 + 10) & 0xff00ff00) >> 8 | (*(uint *)(puVar3 + 10) & 0xff00ff) << 8;
+      uVar2 = (*(uint *)(puVar3 + 0xc) & 0xff00ff00) >> 8 |
+              (*(uint *)(puVar3 + 0xc) & 0xff00ff) << 8;
+      *(uint *)(puVar3 + 10) = uVar1 >> 0x10 | uVar1 << 0x10;
+      *(uint *)(puVar3 + 0xc) = uVar2 >> 0x10 | uVar2 << 0x10;
+      *puVar3 = *puVar3 >> 8 | *puVar3 << 8;
+      puVar3[6] = puVar3[6] >> 8 | puVar3[6] << 8;
+      puVar3[8] = puVar3[8] >> 8 | puVar3[8] << 8;
+      puVar3[0xe] = puVar3[0xe] >> 8 | puVar3[0xe] << 8;
+    }
+    if (*(long *)(puVar7 + 0x18) != 0) {
+      thunk_FUN_7100fc5340(*(long *)(puVar7 + 0x18),&iStack_18);
+      FUN_71008a28d0();
+    }
+    if (*(long *)(puVar7 + 0xe) != 0) {
+      uVar5 = thunk_FUN_7100fc5340(*(long *)(puVar7 + 0xe),&iStack_18);
+      FUN_71008a2a60(uVar5,(long)iStack_18);
+    }
+    uVar6 = 6;
+    break;
+  case 6:
+    if (*(long *)(puVar7 + 2) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 4) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 6) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 8) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 10) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0xc) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0xe) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0x10) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0x12) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0x14) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0x16) != 0) {
+      FUN_7100fc5090();
+    }
+    if (*(long *)(puVar7 + 0x18) == 0) {
+      return 0xffffffffffffffff;
+    }
+    FUN_7100fc5090();
+    return 0xffffffffffffffff;
+  }
+  *puVar7 = uVar6;
+  return 0;
+}
+
+
+
+
+```
