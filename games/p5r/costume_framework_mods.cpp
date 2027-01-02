@@ -85,7 +85,18 @@ bool safe_virtual_path(const fs::path& relative){
  }
  return true;
 }
-bool has_any(const fs::path&p){std::error_code e;for(fs::directory_iterator i(p,e),end;!e&&i!=end;i.increment(e))if(regular(i->path())||directory(i->path()))return true;return false;}
+bool has_costume_payload(const fs::path& folder){
+ if(!directory(folder))return false;
+ if(regular(folder/"costume.gmd")||regular(folder/"config.yaml")||regular(folder/"description.msg"))return true;
+ for(const char* name:kNamedAssets)if(regular(folder/name))return true;
+ const fs::path bind=folder/"bind";
+ if(directory(bind)){
+  std::error_code ec;
+  for(fs::directory_iterator it(bind,ec),end;!ec&&it!=end;it.increment(ec))
+   if(regular(it->path())||directory(it->path()))return true;
+ }
+ return false;
+}
 void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
  if(!directory(folder))return;const fs::path cfg=folder/"config.yaml",desc=folder/"description.msg";
  if(regular(cfg)){item.config_file=cfg;CostumeConfig parsed;item.config_valid=parse_config(cfg,parsed,result.warnings);if(item.config_valid)item.config=std::move(parsed);}
@@ -113,7 +124,7 @@ void scan_character(const fs::path&root,const fs::path&costumes,const std::strin
  for(;it!=end;it.increment(ec)){if(ec){r.warnings.push_back("Directory enumeration stopped: "+root.string());break;}
   const fs::path p=it->path();
   if(regular(p)&&gmd(p)){ModEntry e;e.character=ch;e.kind=ModEntryKind::NewOutfit;e.owner_mod=owner;e.display_name=p.stem().string();e.costume_root=costumes;e.model_file=p;collect(e,p.parent_path()/p.stem(),r);found.push_back(std::move(e));continue;}
-  if(!directory(p)||!has_any(p))continue;
+  if(!directory(p)||!has_costume_payload(p))continue;
   ModEntry e;e.character=ch;e.kind=ModEntryKind::ExistingOutfitReplacement;e.owner_mod=owner;e.display_name=filename(p);e.costume_root=costumes;
   const fs::path model=p/"costume.gmd";if(regular(model))e.model_file=model;collect(e,p,r);found.push_back(std::move(e));
  }

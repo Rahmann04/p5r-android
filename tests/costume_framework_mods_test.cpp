@@ -15,6 +15,8 @@ int main(){
  touch(low/"costumes/bind/Content/global-costume.bin");
  touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
  touch(high/"costumes/Joker/Gold Suit.gmd");touch(high/"costumes/Ryuji/Invalid.txt");touch(high/"bind/Content/global.bin");
+ // Empty directories are not costume replacements; they must not consume registry slots.
+ fs::create_directories(low/"costumes/Makoto/Empty Placeholder/Nested");
  // Host paths must never leak into CRI-relative bind keys.
  touch(low/"costumes/Joker/Blue Suit/bind/MODEL/normal.bin");
 
@@ -26,6 +28,7 @@ int main(){
  assert(result.sources[1].global_bind_assets.size()==1);
  assert(result.sources[1].global_bind_assets.at("Content/global.bin")==high/"bind/Content/global.bin");
  assert(!result.sources[1].has_costumes&&result.sources[1].has_bind&&result.entries.size()==3);
+ for(const auto& e:result.entries)assert(!(e.character==Character::Makoto&&e.display_name=="Empty Placeholder"));
  bool new_joker=false,ann_override=false,high_joker=false;
  for(const auto&e:result.entries){
   if(e.owner_mod=="LowPack"&&e.character==Character::Joker&&e.kind==ModEntryKind::NewOutfit&&e.display_name=="Blue Suit"){
