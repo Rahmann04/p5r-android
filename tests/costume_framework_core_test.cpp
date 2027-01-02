@@ -39,6 +39,17 @@ int main() {
     assert(resolved_model->virtual_path=="Joker/Configured.gmd");
     assert(resolved_model->host_path=="/mods/PackB/Configured.gmd");
     assert(!registry.resolve_model(0x7010)); // Built-in outfits have no mod-host model mapping.
+    const std::map<std::string,std::string> named_assets{
+        {"battle_cutin.dds","/mods/PackB/battle_cutin.dds"},
+        {"melee_weapon.gmd","/mods/PackB/melee_weapon.gmd"}
+    };
+    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "/mods/PackB/description.msg",
+                                       "", named_assets, true, {}));
+    assert(registry.resolve_asset(*first,"BATTLE_CUTIN.DDS")=="/mods/PackB/battle_cutin.dds");
+    assert(registry.resolve_asset(*first,"melee_weapon.gmd")=="/mods/PackB/melee_weapon.gmd");
+    assert(!registry.resolve_asset(*first,"missing.dds"));
+    assert(registry.resolve_description(*first)=="/mods/PackB/description.msg");
+    assert(!registry.resolve_description(0x7010));
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
     const std::map<std::string,std::string> binds{{"MODEL/test.bin","/mods/PackB/bind/MODEL/test.bin"}};
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", "", {}, true, binds));

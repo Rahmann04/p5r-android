@@ -397,3 +397,10 @@ The native scanner and registry are still not an in-game Costume Framework imple
 - The Android Mod Manager has not yet exposed the PC framework's per-character asset-profile settings or opt-in framework dependency metadata.
 
 These are not safe to activate by reusing PC x64 hooks or by guessing Switch offsets/ABIs. Existing source and the already committed analysis are insufficient to prove those contracts. The current changes deliberately harden the native foundation without enabling unverified hooks.
+
+
+## Native named-asset and description lookup contract — 2027-01-02
+
+The native registry now exposes read-only lookup functions for optional named assets collected from each PC-style costume folder and for its `description.msg` path. Asset lookup is case-insensitive. Missing records or missing payloads return no result rather than a fabricated path.
+
+This makes registry metadata consumable by future verified ARM64 asset adapters. It does not redirect GUI, cut-in, weapon, BCD, or description requests in-game; those hooks and their native ABI contracts remain separate integration work.

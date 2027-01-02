@@ -262,6 +262,22 @@ std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id)
     return ResolvedCostumeModel{costume->model_bind_path, costume->model_file_path};
 }
 
+std::optional<std::string> Registry::resolve_asset(uint16_t costume_id,
+                                                   const std::string& asset_name) const {
+    const CostumeRecord* costume = find(costume_id);
+    if (!costume || asset_name.empty()) return std::nullopt;
+    std::string key = asset_name;
+    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const auto asset = costume->assets.find(key);
+    return asset == costume->assets.end() ? std::nullopt : std::optional<std::string>(asset->second);
+}
+
+std::optional<std::string> Registry::resolve_description(uint16_t costume_id) const {
+    const CostumeRecord* costume = find(costume_id);
+    if (!costume || costume->description_path.empty()) return std::nullopt;
+    return costume->description_path;
+}
+
 std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
                                                        const std::string& virtual_path) const {
     const std::string key = canonical_bind_path(virtual_path);

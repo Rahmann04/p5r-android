@@ -54,6 +54,9 @@ public:
  const std::map<std::string,std::string>& global_bind_assets() const { return global_bind_assets_; }
  // Returns both sides of the PC AddBind mapping; no CRI redirection is performed here.
  std::optional<ResolvedCostumeModel> resolve_model(uint16_t costume_id) const;
+ // Resolve optional PC framework assets (cut-ins, portraits, weapons and BCD payloads).
+ std::optional<std::string> resolve_asset(uint16_t costume_id,const std::string& asset_name) const;
+ std::optional<std::string> resolve_description(uint16_t costume_id) const;
  // Resolve a CRI-relative bind destination; costume-local payloads override global binds.
  std::optional<std::string> resolve_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;
 private:
