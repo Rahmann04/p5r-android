@@ -447,7 +447,7 @@ void itemtbl_parser_hook(CPU& c) {
     }
 
     // Keep the original 286-record allocation alive: its release site is not yet mapped.
-    // The replacement uses the same game heap allocator and is published atomically as pointer+count.
+    // The replacement uses the same game heap allocator; both globals are updated before the parser hook returns.
     st<uint64_t>(g_main_base + kOutfitDataGlobal, replacement);
     st<uint64_t>(g_main_base + kOutfitCountGlobal, entries.size());
     g_virtual_outfits_state.store(2, std::memory_order_release);
@@ -815,18 +815,25 @@ void game::after_init() {
     setenv("NX_HUD_KEEP_ALPHA", "1", 0);
 #endif
     const LoadedModule* m = module_at(find_symbol("nnMain"));
-    if (m && (g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook))) {
+    if (m) {
         g_main_base = m->base;
         p5r_ach::init(m->base, m->info ? m->info->text_size : 0x13187f0u);
+
+        // Costume table integration must not depend on the optional frame-pacing hook.
         g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
         if (!g_itemtbl_parser)
             log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
+
+        g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook);
+        if (!g_interval_setter)
+            log("p5r: frame interval setter not found; the game's own frame pacing remains active");
+
         const char* dc = std::getenv("NX_P5R_DIST_CULL");
         if ((std::getenv("NX_P5R_CULL_CHECK") || (dc && dc[0] == '1')) &&
             !(g_cull_job = hook_function(m->base + 0xab0f50, cull_job_hook)))
             log("p5r: the culling job could not be hooked");
     } else {
-        log("p5r: nnMain or the frame interval setter not found: the game's own 30 fps");
+        log("p5r: nnMain not found; P5R native hooks are unavailable");
     }
 }
 static constexpr const char* kPerfBuildTag = "1.2.0";
