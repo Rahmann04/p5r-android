@@ -264,7 +264,10 @@ std::vector<uint16_t> Registry::active_costumes(Character character) const {
 }
 
 uint16_t Registry::resolve_equipped(Character character, uint16_t id) const {
-    if (index(character) >= kCharactersPerSet || is_active(id))
+    if (index(character) >= kCharactersPerSet)
+        return id;
+    const CostumeRecord* requested = find(id);
+    if (requested && requested->character == character && is_active(id))
         return id;
     const auto active = active_costumes(character);
     const auto default_it = std::find_if(active.begin(), active.end(), [this](uint16_t candidate) {
