@@ -28,8 +28,9 @@ class Registry {
 public:
  static constexpr uint16_t kOutfitBase=0x7000,kFirstRegularOutfit=0x7010,kGameOutfitSets=27,kModOutfitSets=256,kCharactersPerSet=10;
  static constexpr uint16_t kFirstModOutfit=kFirstRegularOutfit+kGameOutfitSets*kCharactersPerSet;
+ static constexpr uint16_t kOutfitEndExclusive=kFirstRegularOutfit+(kGameOutfitSets+kModOutfitSets)*kCharactersPerSet;
  Registry();
- static constexpr bool is_outfit_id(uint32_t id){return id>=0x7000&&id<0x8000;}
+ static constexpr bool is_outfit_id(uint32_t id){return id>=kOutfitBase&&id<kOutfitEndExclusive;}
  static constexpr bool is_mod_outfit_id(uint32_t id){return id>=kFirstModOutfit&&id<kFirstRegularOutfit+(kGameOutfitSets+kModOutfitSets)*kCharactersPerSet;}
  static constexpr uint16_t item_id_for(uint16_t set,Character c){return static_cast<uint16_t>(kFirstRegularOutfit+set*kCharactersPerSet+static_cast<uint8_t>(c)-1);}
  bool register_game_costume(Character,uint16_t,std::string,bool enabled=true);
