@@ -81,7 +81,7 @@ bool safe_virtual_path(const fs::path& relative){
  if(relative.empty()||relative.is_absolute()||relative.has_root_name()||relative.has_root_directory())return false;
  for(const auto& component:relative){
   const std::string part=component.generic_string();
-  if(part.empty()||part=="."||part==".."||part.find('\\\\')!=std::string::npos||part.find(':')!=std::string::npos)return false;
+  if(part.empty()||part=="."||part==".."||part.find('\\')!=std::string::npos||part.find(':')!=std::string::npos)return false;
  }
  return true;
 }
