@@ -317,6 +317,13 @@ std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
     return std::nullopt;
 }
 
+std::optional<std::string> Registry::resolve_global_bind_asset(const std::string& virtual_path) const {
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
+    const auto asset = global_bind_assets_.find(key);
+    return asset == global_bind_assets_.end() ? std::nullopt : std::optional<std::string>(asset->second);
+}
+
 bool Registry::set_enabled(uint16_t id, bool enabled) {
     auto it = records_.find(id);
     if (it == records_.end())

@@ -164,6 +164,11 @@ std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::strin
     return snapshot ? snapshot->resolve_bind_asset(item_id, virtual_path) : std::nullopt;
 }
 
+std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_global_bind_asset(virtual_path) : std::nullopt;
+}
+
 uint8_t selected_character_asset_profile(Character character) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->character_asset_profile(character) : 0;

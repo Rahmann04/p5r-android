@@ -29,12 +29,19 @@ int main() {
     const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
     touch(model);
     const fs::path config = model.parent_path() / "config.yaml";
+    const fs::path global_bind = root / "bind" / "Content" / "shared.bin";
+    touch(global_bind);
+    const fs::path local_bind = model.parent_path() / "Snapshot Suit" / "bind" / "Content" / "shared.bin";
+    touch(local_bind);
+    const fs::path high_root = base / "mods" / "HighPriority" / "romfs";
+    const fs::path high_global_bind = high_root / "bind" / "Content" / "shared.bin";
+    touch(high_global_bind);
     const fs::path character_asset = root / "characters" / "Joker" / "1" / "gui" / "face.bin";
     fs::create_directories(character_asset.parent_path());
     { std::ofstream out(character_asset, std::ios::binary); out << "gui"; }
     { std::ofstream out(config); out << "character_assets: slot_1\n"; }
 
-    initialize_from_mod_roots({root});
+    initialize_from_mod_roots({root, high_root});
     const std::shared_ptr<const Registry> first = runtime_registry();
     assert(first);
     const auto first_id = first->find_game_costume(Character::Joker, "Phantom Suit");
@@ -43,6 +50,10 @@ int main() {
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
     assert(resolve_model(0x711E));
+    // Per-costume bind payloads override global binds; later (higher-priority) roots win globally.
+    assert(resolve_bind_asset(0x711E, "CONTENT/shared.bin") == local_bind.string());
+    assert(resolve_global_bind_asset("content/SHARED.bin") == high_global_bind.string());
+    assert(!resolve_global_bind_asset("../escape.bin"));
     assert(resolve_character_asset(Character::Joker, 1, "GUI/face.bin") == character_asset.string());
     assert(!resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
