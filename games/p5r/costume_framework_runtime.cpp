@@ -18,8 +18,8 @@ std::mutex& registry_update_mutex() {
     static std::mutex mutex;
     return mutex;
 }
-std::array<uint16_t, Registry::kCharactersPerSet>& observed_equipped_costumes() {
-    static std::array<uint16_t, Registry::kCharactersPerSet> ids{};
+std::array<std::atomic<uint16_t>, Registry::kCharactersPerSet>& observed_equipped_costumes() {
+    static std::array<std::atomic<uint16_t>, Registry::kCharactersPerSet> ids{};
     return ids;
 }
 std::array<uint8_t, Registry::kCharactersPerSet>& selected_asset_profiles() {
@@ -206,7 +206,7 @@ std::optional<std::string> resolve_runtime_model_file(const std::string& virtual
 void publish_equipped_costume(Character character, uint16_t item_id) {
     const uint8_t raw = static_cast<uint8_t>(character);
     if (raw < 1 || raw > Registry::kCharactersPerSet) return;
-    observed_equipped_costumes()[raw - 1] = item_id;
+    observed_equipped_costumes()[raw - 1].store(item_id, std::memory_order_release);
 }
 
 std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path) {
@@ -222,7 +222,7 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
     std::optional<std::string> match;
     for (uint8_t i = 1; i <= Registry::kCharactersPerSet; ++i) {
         const auto character = static_cast<Character>(i);
-        const uint16_t observed = observed_equipped_costumes()[i - 1];
+        const uint16_t observed = observed_equipped_costumes()[i - 1].load(std::memory_order_acquire);
         if (observed) {
             if (auto costume = snapshot->resolve_costume_bind_asset(
                     snapshot->resolve_equipped(character, observed), virtual_path)) {

@@ -298,3 +298,10 @@ observed equipped costumes.
 This is a best-effort filesystem bridge. Assets that the game loads through in-memory
 CRI bind APIs or non-file callbacks still require native consumers; this change does
 not claim those APIs have been intercepted.
+
+
+## Equipped-context concurrency correction
+
+Observed equipped IDs are stored as atomics and read with acquire/release ordering.
+The native model formatter and HLE filesystem may execute on different emulation
+threads; a plain shared integer array would have introduced a C++ data race.
