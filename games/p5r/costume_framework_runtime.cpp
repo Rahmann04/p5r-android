@@ -2,19 +2,26 @@
 #include "costume_framework_mods.h"
 #include <nx/runtime.h>
 
+#include <atomic>
+#include <utility>
+
 namespace nx::p5r::costumes {
 namespace {
-Registry& registry_instance() {
-    static Registry registry;
-    return registry;
+std::atomic<std::shared_ptr<const Registry>>& registry_snapshot() {
+    static std::atomic<std::shared_ptr<const Registry>> snapshot{std::make_shared<Registry>()};
+    return snapshot;
 }
 }
 
-const Registry& runtime_registry() { return registry_instance(); }
+std::shared_ptr<const Registry> runtime_registry() {
+    return registry_snapshot().load(std::memory_order_acquire);
+}
 
 void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) {
-    Registry& registry = registry_instance();
-    registry = Registry{};
+    // Build off to the side. Game readers keep using the previous immutable snapshot
+    // until the complete replacement is ready, so a rescan cannot expose a half-built
+    // registry or invalidate references held by another thread.
+    Registry registry;
     const ModScanResult scan = discover_mod_entries(roots);
     size_t costume_sources = 0, bind_sources = 0;
     size_t registered_new = 0, applied_overrides = 0, unmatched_overrides = 0, failed = 0, global_bind_files = 0;
@@ -76,5 +83,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             registered_new, applied_overrides, unmatched_overrides, global_bind_files, failed);
     for (const std::string& warning : scan.warnings)
         nx::log("p5r costume framework: %s", warning.c_str());
+    registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
+                              std::memory_order_release);
 }
 }
