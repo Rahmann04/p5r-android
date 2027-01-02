@@ -2142,7 +2142,7 @@ public class Launcher extends Activity {
         list.addView(modsInfo);
 
         TextView manualInstallInfo = new TextView(this);
-        manualInstallInfo.setText(t("Anda juga dapat memasang mod secara manual dengan menempatkannya di Persona 5 Royal/mods/ menggunakan struktur folder berikut: Nama Mod/romfs/CPK/PATCH1.CPK", "You can also install a mod folder directly. Costume Framework mods use romfs/costumes and romfs/characters."));
+        manualInstallInfo.setText(t("Anda juga dapat mengimpor folder RomFS atau Costume Framework melalui tombol IMPORT.", "You can import a RomFS or Costume Framework folder using the IMPORT button."));
         manualInstallInfo.setTypeface(P5Theme.bodyRegular());
         manualInstallInfo.setTextSize(12f);
         manualInstallInfo.setTextColor(P5Theme.MUTED_TEXT);
@@ -2161,8 +2161,8 @@ public class Launcher extends Activity {
         actionTitle.setTextColor(P5Theme.PAPER_WHITE);
         actionText.addView(actionTitle);
         TextView actionDesc = new TextView(this);
-        actionDesc.setText(t("Importa PATCH1.CPK y administra el orden de prioridad",
-                "Import PATCH1.CPK or a RomFS mod folder, including Costume Framework mods"));
+        actionDesc.setText(t("Importa PATCH1.CPK o una carpeta de mod y administra la prioridad",
+                "Import PATCH1.CPK or a mod folder and manage priority"));
         actionDesc.setTypeface(P5Theme.bodyRegular());
         actionDesc.setTextSize(11.5f);
         actionDesc.setTextColor(P5Theme.MUTED_TEXT);
@@ -2761,7 +2761,6 @@ public class Launcher extends Activity {
             if (!staging.mkdirs()) throw new java.io.IOException("Could not create import staging folder");
             File romfs = new File(staging, "romfs");
             String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-            Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
             String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
             String selectedRootId = rootId;
@@ -2780,11 +2779,8 @@ public class Launcher extends Activity {
             }
             int[] fileCount = {0};
             copySafDirectory(treeUri, selectedRootId, romfs, staging, 0, fileCount);
-            if (fileCount[0] == 0 || (!new File(romfs, "costumes").isDirectory()
-                    && !new File(romfs, "characters").isDirectory()
-                    && !new File(romfs, "CPK").isDirectory()
-                    && !new File(romfs, "bind").isDirectory()))
-                throw new java.io.IOException("Selected folder has no supported RomFS, Costume Framework, or CPK content");
+            if (fileCount[0] == 0)
+                throw new java.io.IOException("Selected mod folder is empty");
             if (!staging.renameTo(target)) throw new java.io.IOException("Could not finalize imported mod folder");
             List<String> order = readModOrder();
             order.remove(modName);

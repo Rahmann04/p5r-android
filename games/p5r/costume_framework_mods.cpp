@@ -135,7 +135,8 @@ void scan_character(const fs::path&root,const fs::path&costumes,const std::strin
 }
 ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
  ModScanResult r;
- for(const auto&root:roots){ModSource s;s.mod_root=root;s.owner_mod=root.parent_path().filename().string();
+ for(const auto&root:roots){ModSource s;s.mod_root=root;
+  s.owner_mod=(root.filename()=="romfs")?root.parent_path().filename().string():root.filename().string();
   s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.costumes_bind_root=s.costumes_root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root)||directory(s.costumes_bind_root);
   s.characters_root=root/"characters";s.has_character_assets=directory(s.characters_root);
   if(!s.has_costumes&&!s.has_bind&&!s.has_character_assets)continue;

@@ -23,7 +23,14 @@ int main(){
  // Host paths must never leak into CRI-relative bind keys.
  touch(low/"costumes/Joker/Blue Suit/bind/MODEL/normal.bin");
 
+ const fs::path direct=base/"mods/DirectPack";
+ touch(direct/"characters/Futaba/3/gui/portrait.bin");
+ touch(direct/"costumes/Makoto/Direct Suit.gmd");
  const auto result=discover_mod_entries({low,high});
+ const auto direct_result=discover_mod_entries({direct});
+ assert(direct_result.sources.size()==1&&direct_result.sources[0].owner_mod=="DirectPack");
+ assert(direct_result.sources[0].has_character_assets&&direct_result.sources[0].has_costumes);
+ assert(direct_result.entries.size()==1&&direct_result.entries[0].owner_mod=="DirectPack");
  assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind&&result.sources[0].has_character_assets);
  assert(result.sources[0].character_assets.size()==2);
  assert(result.sources[0].character_assets.at({static_cast<uint8_t>(Character::Joker),1}).size()==2);
