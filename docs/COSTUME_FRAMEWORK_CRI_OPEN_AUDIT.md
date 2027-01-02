@@ -108,3 +108,25 @@ Assessment: these are the strongest shared path-based interception candidates fo
 4. 0x7100DF2910 / 0x7100DF3B10 — broad fallback points, not preferred for the first hook.
 
 None is yet a safe drop-in replacement for the complete PC hook set. ITEM.TBL's costume section/record mapping, the live equipped-item ID and save/load flow, and the custom manager's backend/read/seek/release/async lifecycle remain unresolved. The Android ModFileResolver only intercepts read-only paths that actually reach HLE nn::fs::OpenFile; Run 15 does not prove these wrappers reach that path. No runtime hook or ABI adapter was added.
+
+
+## Follow-up helper audit — Run 15 existing decompilation
+
+The direct helper bodies clarify the manager's responsibilities:
+
+- `0x71008B71B0` computes a rolling path hash (multiplier `0x89`), walks resource entries at a `0x140` stride, checks stored state and hash, then confirms the full path with `strcmp`. On a match it calls an indirect entry helper and returns the internal entry pointer. This is path-keyed cache lookup with collision checking, not an OS file open.
+- `0x71008B7150` marks an entry's state, unlinks it from its current doubly-linked list, inserts it into the manager-owned list, and updates the list count. This is resource lifecycle bookkeeping.
+- `0x71008B7300` calls an object callback at offset `0x88`; the target and semantics are unknown. It cannot safely be called a close/release function yet.
+- `0x71008A7920` increments a 16-bit object field at offset `0x8e`, posts a semaphore, and atomically increments a manager counter. This is asynchronous completion/synchronization, not an equipped-costume accessor.
+
+This makes the earlier warning stronger: `0x71008A7990` / `0x71008A79C0` return manager-owned resource entries. Replacing those pointers with Android descriptors, HLE File objects, or host paths would break the engine's observed cache/reference/list ownership. A safe adapter must preserve the engine entry and redirect the actual backing-resource operation at a proven backend boundary.
+
+The ITEM.TBL sibling processors were reviewed as a group. They copy different sections into different global buffers and byte-swap fixed-stride records. The available export still does not name those sections or show a consumer that maps one to costume IDs. Record stride or processor size alone is insufficient to identify the costume table.
+
+### Current status
+
+- **Confirmed:** path hash + full-string cache lookup; manager list transfer; asynchronous completion signal; model path formatter candidate.
+- **Not confirmed:** backend open/read/seek/release implementation; callback target at object offset `0x88`; costume table identity/schema; equipped item ID source/writer; save/load propagation; route from this manager to `nn::fs::OpenFile`.
+- **Implementation decision:** no native hook was added. Existing `ModFileResolver` remains useful only for requests proven to pass through HLE `nn::fs::OpenFile`; it is not yet a verified replacement for the PC CRI bind hook.
+
+No runtime code, build, test, or workflow was changed/run during this audit.
