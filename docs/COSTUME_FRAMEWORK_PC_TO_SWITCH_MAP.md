@@ -84,3 +84,10 @@ This is a real implementation of the virtual outfit table expansion stage. It do
 
 
 Hook installation was decoupled from the frame-pacing hook in commit `86d1bc2d01accdd188945a84814a743f2c9e2ccf`. The ITEM.TBL hook now initializes whenever the P5R `nnMain` module is found; a failure to hook the frame interval setter no longer disables Costume Framework table expansion.
+
+
+## Android runtime integration update
+
+The virtual outfit table expansion is now hooked after the native ITEM.TBL parser (see the implementation update in the final audit). The existing HLE RomFS resolver has also been extended: it checks global bind assets first, then the selected character asset profile. Profile lookup is rejected when multiple different host files match the same virtual path, avoiding arbitrary cross-character selection.
+
+This is only the profile/global asset path. PC-style per-costume bind redirection still needs the native equipped costume ID, and all file replacement remains conditional on the resource open reaching HLE `nn::fs::OpenFile`. The native CRI backend path is still unresolved.
