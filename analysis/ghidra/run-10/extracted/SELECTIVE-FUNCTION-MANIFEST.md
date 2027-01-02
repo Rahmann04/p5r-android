@@ -39,3 +39,15 @@ Expand the selection in this order, using the copied function index and referenc
 6. Any path normalization or archive priority code needed to preserve PC bind semantics.
 
 Only copy a function when it has a concrete relationship to one of these requirements (xref, data reference, known path string, or caller/callee edge). Keep unresolved functions labeled as candidates, not confirmed hooks.
+
+
+## Additional Run 9 seed: table loader and ITEM consumer
+
+Run 9 contains a confirmed decompilation for `FUN_710089bf90` at `0x710089BF90`, size 1,612 bytes. It requests 12 battle tables, including ITEM.TBL (mask bit 8), then dispatches ITEM data to `FUN_710089ff30` (3,500 bytes in the Run 9 function index). It also dispatches PLAYER.TBL to `FUN_710089f310`. This corrects the Run 10-only absence noted earlier; see `analysis/ghidra/run-9/extracted/TABLE-LOADER-AUDIT.md`.
+
+Priority dependency queue is now:
+1. `FUN_710089ff30` — ITEM.TBL consumer/parser.
+2. `FUN_710089f310` — PLAYER.TBL consumer/parser.
+3. Table request/status/data/release wrappers at `0xFC5190`, `0xFC5330`, `0xFC5340`, `0xFC5090`, and `0xFC5360`.
+4. Equipment ID access and save/load callers reachable from the ITEM/PLAYER consumers.
+5. CRI resource-open wrappers and handle lifecycle bodies at `0x8A7990`, `0x8A7DB0`, `0x8A7E50`, and `0x8A7920`.
