@@ -9,7 +9,7 @@ int main(){
  const fs::path base=fs::temp_directory_path()/"p5r_costume_discovery_test";std::error_code ec;fs::remove_all(base,ec);
  const fs::path low=base/"mods/LowPack/romfs",high=base/"mods/HighPack/romfs";
  touch(low/"costumes/joker/Blue Suit.GMD");
- touch(low/"costumes/joker/Blue Suit/config.yaml","name: \"Neon Joker\"\nis_default: true\ncharacter_assets: Slot_2\n");
+ touch(low/"costumes/joker/Blue Suit/config.yaml","name: \"Neon # Joker\"\nis_default: true\ncharacter_assets: Slot_2\n");
  touch(low/"costumes/joker/Blue Suit/description.msg");
  touch(low/"costumes/joker/Blue Suit/bind/Content/sample.bin");
  touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
