@@ -452,3 +452,9 @@ Costume-local bind assets remain unresolved until the game’s active equipped c
 
 
 The mod-root callback registration also immediately publishes the currently scanned roots after releasing the HLE filesystem lock. This handles both startup orders: registration before the first RomFS scan and registration after roots have already been scanned. Subsequent scans continue to publish updated roots.
+
+## CRI resource-open audit follow-up (2027-01-02)
+
+A follow-up review of the already committed Run 10 decompilation artifacts has confirmed the descriptor-builder fallback chain in `main+0xE23100` and `main+0xE23180`, and a direct caller of both shared open wrappers in `main+0xE05890`. The shared `0x8A7990` wrapper is also used for unrelated BMD, BF, FTD, and minigame resources, so it is a generic resource-open path, not a costume-specific hook.
+
+The artifacts still do not expose the two wrapper implementations, the matching close/read/seek/async contract, or proof that either wrapper reaches HLE `nn::fs`. Therefore no CRI adapter or hook has been added. The exact evidence and safe implementation gate are recorded in [CRI resource-open audit](COSTUME_FRAMEWORK_CRI_OPEN_AUDIT.md). This supersedes any assumption that the HLE RomFS bridge alone completes PC-style CRI `AddBind` behavior.
