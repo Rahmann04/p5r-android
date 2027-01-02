@@ -302,7 +302,13 @@ std::optional<std::string> resolve_runtime_model_file(const std::string& virtual
 void publish_equipped_costume(Character character, uint16_t item_id) {
     const uint8_t raw = static_cast<uint8_t>(character);
     if (raw < 1 || raw > Registry::kCharactersPerSet) return;
-    observed_equipped_costumes()[raw - 1].store(item_id, std::memory_order_release);
+
+    // Keep the observed state canonical regardless of which adapter publishes it.
+    // Invalid, disabled, removed, or cross-character IDs must never leak into the
+    // asset/GAP/EMT consumers as if they were equipped.
+    const auto snapshot = runtime_registry();
+    const uint16_t normalized = snapshot ? snapshot->resolve_equipped(character, item_id) : item_id;
+    observed_equipped_costumes()[raw - 1].store(normalized, std::memory_order_release);
 }
 
 std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path) {
