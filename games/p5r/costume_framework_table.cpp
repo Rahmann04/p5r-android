@@ -1,4 +1,5 @@
 #include "costume_framework_table.h"
+#include "costume_framework_core.h"
 
 namespace nx::p5r::costumes {
 namespace {
@@ -30,6 +31,23 @@ std::vector<VirtualOutfitEntry> build_virtual_outfit_entries() {
             entry.equippable_flags = kOrderedEquippable[(i - kVirtualOutfitReservedEntries) % 10];
             entry.unknown11 = 0x1F03;
         }
+    }
+    return entries;
+}
+
+std::vector<VirtualOutfitEntry> build_virtual_outfit_entries(const Registry& registry) {
+    auto entries = build_virtual_outfit_entries();
+    for (size_t i = kVirtualOutfitReservedEntries; i < entries.size(); ++i) {
+        const size_t outfit_index = i - kVirtualOutfitReservedEntries;
+        const uint16_t set = static_cast<uint16_t>(outfit_index / Registry::kCharactersPerSet);
+        const auto character = static_cast<Character>(
+            outfit_index % Registry::kCharactersPerSet + 1);
+        const uint16_t item_id = Registry::item_id_for(set, character);
+        // ITEM.TBL's equippable mask is the character bit. Keep it only when the
+        // corresponding built-in or registered mod costume is actually available.
+        entries[i].equippable_flags = registry.is_active(item_id)
+            ? kOrderedEquippable[static_cast<size_t>(character) - 1]
+            : 0;
     }
     return entries;
 }

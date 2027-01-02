@@ -410,3 +410,10 @@ Still not complete as in-game integrations:
 
 These are explicit integration gaps, not reasons to request another decompilation
 or to describe source adapters as completed in-game features.
+
+
+## Registry-backed ITEM.TBL availability
+
+The expanded 2,846-row outfit table now derives each row's equippable character bit from the immutable runtime registry at parse time. Built-in costumes disabled for a character and unregistered/unused mod slots receive a zero mask; registered enabled mod costumes receive only their owning character's mask. This follows the PC framework's active costume registry rather than exposing all 2,560 reserved mod rows as apparently equippable. The 32-byte row layout, 286-row base guard, native heap allocation and original-buffer retention are unchanged.
+
+This is a targeted correctness improvement to the ITEM.TBL adapter. It does not claim that native item-name/count, equipment setter/save-load, GAP/EMT or CRI backend consumers have been integrated.

@@ -33,6 +33,8 @@ inline constexpr size_t kVirtualOutfitReservedEntries = 16;
 inline constexpr size_t kVirtualOutfitGameEntries = 27 * 10;
 
 std::vector<VirtualOutfitEntry> build_virtual_outfit_entries();
+// Build ITEM.TBL rows from the active registry so empty/disabled virtual slots are not exposed.
+std::vector<VirtualOutfitEntry> build_virtual_outfit_entries(const Registry& registry);
 uint32_t virtual_outfit_section_size_be();
 
 } // namespace nx::p5r::costumes

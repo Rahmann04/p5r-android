@@ -407,7 +407,14 @@ void itemtbl_parser_hook(CPU& c) {
         return;
     }
 
-    const auto entries = p5r::costumes::build_virtual_outfit_entries();
+    const auto registry = p5r::costumes::runtime_registry();
+    if (!registry) {
+        g_virtual_outfits_state.store(0, std::memory_order_release);
+        return;
+    }
+    // Match the PC framework's live registry: only registered, enabled costumes
+    // receive an equippable bit. Empty virtual slots remain hidden from inventory.
+    const auto entries = p5r::costumes::build_virtual_outfit_entries(*registry);
     if (entries.size() != p5r::costumes::kVirtualOutfitEntryCount ||
         entries.size() != 2846 || sizeof(p5r::costumes::VirtualOutfitEntry) != 0x20) {
         log("p5r costume framework: virtual outfit table rejected (unexpected builder layout)");
