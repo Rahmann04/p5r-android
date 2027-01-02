@@ -56,6 +56,11 @@ if(NX_TESTS AND NOT ANDROID)
                    games/p5r/costume_framework_core.cpp)
     target_include_directories(costume_framework_core_test PRIVATE games/p5r)
     add_test(NAME costume_framework_core COMMAND costume_framework_core_test)
+
+    add_executable(costume_framework_mods_test tests/costume_framework_mods_test.cpp
+                   games/p5r/costume_framework_mods.cpp games/p5r/costume_framework_core.cpp)
+    target_include_directories(costume_framework_mods_test PRIVATE games/p5r)
+    add_test(NAME costume_framework_mods COMMAND costume_framework_mods_test)
     add_executable(shader_cache_test tests/shader_cache_test.cpp runtime/src/nvn/nvn_shaders.cpp
                    runtime/src/nvn/nvn_spirv_reflect.cpp)
     target_compile_definitions(shader_cache_test PRIVATE NX_SHADERS_STANDALONE)
