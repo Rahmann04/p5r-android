@@ -31,6 +31,8 @@ int main() {
     const fs::path config = model.parent_path() / "config.yaml";
     const fs::path global_bind = root / "bind" / "Content" / "shared.bin";
     touch(global_bind);
+    const fs::path global_only_bind = root / "bind" / "Content" / "global-only.bin";
+    touch(global_only_bind);
     const fs::path local_bind = model.parent_path() / "Snapshot Suit" / "bind" / "Content" / "shared.bin";
     touch(local_bind);
     const fs::path high_root = base / "mods" / "HighPriority" / "romfs";
@@ -53,6 +55,7 @@ int main() {
     // Per-costume bind payloads override global binds; later (higher-priority) roots win globally.
     assert(resolve_bind_asset(0x711E, "CONTENT/shared.bin") == local_bind.string());
     assert(resolve_global_bind_asset("content/SHARED.bin") == high_global_bind.string());
+    assert(resolve_bind_asset(0x711E, "CONTENT/global-only.bin") == global_only_bind.string());
     assert(!resolve_global_bind_asset("../escape.bin"));
     assert(resolve_character_asset(Character::Joker, 1, "GUI/face.bin") == character_asset.string());
     assert(!resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));

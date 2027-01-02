@@ -433,3 +433,10 @@ The immutable costume registry stores these per-character/per-slot manifests and
 ## Mod Manager profile controls and persistent selection
 
 The launcher Mod Manager exposes a per-character asset profile selector for Joker, Ryuji, Morgana, Ann, Yusuke, Makoto, Haru, Futaba, Akechi, and Sumire. Each selector stores `P5R_COSTUME_ASSETS_<CHARACTER>=0..16` in the existing user-visible `config.txt`. Android runtime initialization reads these settings when mod roots are mounted, applies them to the immutable registry, and preserves the selected profile across process restarts and rescans. Profile 0 is the default; 1–16 select the corresponding framework asset slot. This controls registry profile matching and resolver selection; it does not itself install missing game-side asset hooks.
+
+
+## Global bind resolver facade (2027-01-02)
+
+The runtime facade now exposes `resolve_global_bind_asset(virtual_path)` in addition to the per-costume `resolve_bind_asset(costume_id, virtual_path)` lookup. The per-costume lookup keeps local-first/global-fallback behavior; the global-only lookup exposes the final high-priority mapping without requiring callers to reach into registry internals. Both resolve against one retained immutable registry snapshot. Host-side runtime tests cover case-insensitive lookup, local-over-global precedence, global fallback, high-priority root replacement, and rejection of traversal paths.
+
+This remains a resolver API only. It does not register loose files with CRI or enable in-game costume redirection.
