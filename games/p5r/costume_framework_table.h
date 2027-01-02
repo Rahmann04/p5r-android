@@ -7,8 +7,8 @@
 namespace nx::p5r::costumes {
 
 // Native, endian-explicit data model for the PC framework's VirtualOutfitsSection.
-// This is deliberately a pure builder: it is not wired into ITEM.TBL until the
-// loaded game's section address, lifetime, and ABI are verified for the target build.
+// The builder supplies the guarded post-parse ITEM.TBL expansion hook in game.cpp.
+// Its output is host-endian because the native parser has already byte-swapped the loaded section.
 struct VirtualOutfitEntry {
     uint32_t icon = 4;
     uint16_t unknown0 = 0;
