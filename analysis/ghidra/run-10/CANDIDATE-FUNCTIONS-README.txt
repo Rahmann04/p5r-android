@@ -1,0 +1,1 @@
+Run #10 candidate-functions.txt is split into ordered UTF-8 parts to stay within GitHub connector payload limits. Reconstruct by concatenating part-01, part-02, ... in numeric order with no inserted separators. Original character count: 4819604.
