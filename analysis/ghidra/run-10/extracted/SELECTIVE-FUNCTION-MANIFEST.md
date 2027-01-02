@@ -1,0 +1,41 @@
+# Selective MAIN extraction manifest
+
+Source: `Rahmann04/mewmew` branch `costume-framework-analysis`, commit `c80df0c4e31830767752b80a0dea0fe0ecaadd87`.
+
+## Extracted function set
+
+The 18 decompilations in `costume-target-functions.txt` are the current seed set.
+
+### Character asset path construction
+- `0x7100E05FD0` — GAP path builder.
+- `0x7100E05ED0` — alternate GAP path builder.
+- `0x7100E060D0` — `a.GAP` path builder.
+- `0x7100E22B30` — character/model/resource path builder.
+- `0x7100E05890`, `0x7100E05530`, `0x7100E059E0` — callers/consumers of GAP path builders.
+- `0x7100AE0B50` — caller of the general resource path builder.
+
+### Resource descriptor and state machine
+- `0x7100E23100`, `0x7100E23180` — resource descriptor builders.
+- `0x7100DF2910`, `0x7100DF3B10` — resource state machines.
+- `0x7100E0F160`, `0x7100E0FA80` — additional descriptor-builder callers.
+
+### CPK/archive and path-keyed state
+- `0x71008A90A0`, `0x71008A92E0` — regional/patch CPK archive mounting path.
+- `0x7100FC5190` — path-keyed object/list insertion candidate; semantics are not proven to be CRI AddBind.
+
+## Deliberately not treated as proven
+- `0x710089BF90` is marked `(no function)` in the xref export. It is not an ITEM.TBL loader hook.
+- `0x71008A7990` and `0x71008A79C0` are referenced as wrappers, but their bodies are not present in this curated 18-function set.
+- No equipment getter/setter, save/load hook, or CRI close/read/seek implementation has been proven by this seed set.
+
+## Dependency expansion queue
+
+Expand the selection in this order, using the copied function index and referenced-string map:
+1. Resource open wrappers and their direct callees, plus matching close/read/seek/async paths.
+2. Resource descriptor allocation/release and asynchronous completion.
+3. ITEM.TBL loader and all consumers of outfit/equipment identifiers.
+4. Equipment getter/setter and save/load serialization.
+5. GUI, cut-in, AOA/Futaba BCD, weapons, and music resource consumers.
+6. Any path normalization or archive priority code needed to preserve PC bind semantics.
+
+Only copy a function when it has a concrete relationship to one of these requirements (xref, data reference, known path string, or caller/callee edge). Keep unresolved functions labeled as candidates, not confirmed hooks.
