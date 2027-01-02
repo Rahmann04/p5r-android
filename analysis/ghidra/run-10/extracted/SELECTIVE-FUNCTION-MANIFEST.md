@@ -30,6 +30,10 @@ The 18 decompilations in `costume-target-functions.txt` are the current seed set
 
 Exact decompilations are stored in `character-asset-consumers.txt`.
 
+### Expanded battle-character GAP consumer
+- `0x71005ACBFC` — constructs battle-character `bb...a/b/c.GAP` variants, uses the EMT GAP helper, and participates in resource lifecycle operations. Exact decompilation is stored in `battle-character-gap-consumer.txt`.
+- `0x710043F670` references the same battle GAP variants, but its existing decompilation export failed by timeout; it is not copied or treated as analyzed.
+
 ### Expanded event and battle-GUI consumers
 - `0x71005B698C` — battle GUI resource setup; requests multiple `battle/gui/*` assets through `0x8A7EF0`.
 - `0x710064EE30` — dynamic battle-event BCD path consumer; calls `0x8A7990` after path preparation.
