@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <system_error>\n#include <iterator>
+#include <system_error>
+#include <iterator>
 
 namespace nx::p5r::costumes {
 namespace fs = std::filesystem;
