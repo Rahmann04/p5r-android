@@ -86,6 +86,8 @@ int main() {
     assert(!should_write_item_count(0x711E));
     assert(should_write_item_count(0x1000));
     assert(normalize_loaded_equipped_costume(Character::Joker, 0x7FFF) == 0x7010);
+    assert(set_equipped_costume(Character::Joker, 0x7FFF) == 0x7010);
+    assert(observed_equipped_costume(Character::Joker) == 0x7010);
     assert(observed_equipped_costume(Character::Joker) == 0x7010);
     assert(resolve_emt_gap_model_id(Character::Joker, 48) == 48);
     assert(resolve_emt_gap_model_id(Character::Morgana, 48) == 48);

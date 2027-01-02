@@ -124,8 +124,17 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
 #endif
         for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i)
             registry.set_character_asset_profile(static_cast<Character>(i + 1), selected_asset_profiles()[i]);
-        registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
-                                  std::memory_order_release);
+        auto published = std::make_shared<const Registry>(std::move(registry));
+        registry_snapshot().store(published, std::memory_order_release);
+        // Revalidate persisted equipment context against the new mod registry. A removed
+        // mod or changed slot allocation must never make an old ID point at another outfit.
+        for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i) {
+            const uint16_t observed = observed_equipped_costumes()[i].load(std::memory_order_acquire);
+            if (!observed) continue;
+            const auto character = static_cast<Character>(i + 1);
+            observed_equipped_costumes()[i].store(
+                published->resolve_equipped(character, observed), std::memory_order_release);
+        }
     }
 }
 
@@ -172,13 +181,17 @@ int resolve_emt_gap_model_id(Character character, int original_model_id) {
         ? 51 : original_model_id;
 }
 
-uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id) {
+uint16_t set_equipped_costume(Character character, uint16_t requested_item_id) {
     const auto snapshot = runtime_registry();
     const uint8_t raw = static_cast<uint8_t>(character);
-    if (!snapshot || raw < 1 || raw > Registry::kCharactersPerSet) return loaded_item_id;
-    const uint16_t normalized = snapshot->resolve_equipped(character, loaded_item_id);
+    if (!snapshot || raw < 1 || raw > Registry::kCharactersPerSet) return requested_item_id;
+    const uint16_t normalized = snapshot->resolve_equipped(character, requested_item_id);
     publish_equipped_costume(character, normalized);
     return normalized;
+}
+
+uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id) {
+    return set_equipped_costume(character, loaded_item_id);
 }
 
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id) {

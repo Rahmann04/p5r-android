@@ -353,3 +353,12 @@ the selected character asset profile. This closes the earlier gap where the expl
 character adapter skipped global binds and named files. The runtime fixture now places
 config.yaml and named assets in the PC-compatible per-costume directory and verifies
 profile-dependent costume activation.
+
+
+## Equipped-state adapter and rescan safety
+
+Added a single PC-style equipped-item setter adapter that validates requested IDs,
+publishes the resulting equipped context, and is reused by save-load normalization.
+When the mod registry is rebuilt, previously observed IDs are revalidated against the
+new snapshot so a removed/reassigned mod slot cannot accidentally resolve to another
+costume. This keeps the filesystem and EMT/GAP adapters consistent across mod rescans.
