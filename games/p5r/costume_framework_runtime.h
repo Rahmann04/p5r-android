@@ -21,6 +21,8 @@ std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& as
 std::optional<std::string> resolve_description(uint16_t item_id);
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path);
 std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_path);
+// Resolve global bind assets first, then an unambiguous selected character-profile asset.
+std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path);
 std::optional<std::string> resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path);
 std::optional<std::string> resolve_character_asset(Character character, const std::string& virtual_path);
 } // namespace nx::p5r::costumes
