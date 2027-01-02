@@ -81,3 +81,6 @@ The table identity is now corroborated: the P5R ITEM.TBL map identifies segment 
 A guarded post-parse hook is implemented in `games/p5r/game.cpp` (commit `ea3e73054e57004e685ac6441fc74a7f391bc045`). It calls the original parser, validates count=286 and a non-null data pointer, allocates 2,846 entries using the game's heap allocator (`main+0xfc5f40`), writes the existing PC-compatible builder output into guest memory, then replaces the table pointer/count. It deliberately retains the original 9,152-byte buffer because its release site is still unknown.
 
 This is a real implementation of the virtual outfit table expansion stage. It does not yet implement equipped-item state, names/counts, model binding, local bind selection or the full CRI backend. Build and in-game behavior remain unverified.
+
+
+Hook installation was decoupled from the frame-pacing hook in commit `86d1bc2d01accdd188945a84814a743f2c9e2ccf`. The ITEM.TBL hook now initializes whenever the P5R `nnMain` module is found; a failure to hook the frame interval setter no longer disables Costume Framework table expansion.
