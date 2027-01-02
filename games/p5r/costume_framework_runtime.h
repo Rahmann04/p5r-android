@@ -1,4 +1,5 @@
 #pragma once
+#include "costume_framework_core.h"
 #include <filesystem>
 #include <vector>
 namespace nx::p5r::costumes {

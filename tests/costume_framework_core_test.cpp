@@ -24,6 +24,7 @@ int main() {
     assert(registry.is_active(*first));
     assert(registry.find(0x7010)->name == "Phantom Suit");
     assert(registry.find_game_costume(Character::Joker, "phantom suit") == 0x7010);
+    assert(registry.find(0x7076)->name == "Trish Costume v1");
     assert(registry.find(0x701C)->enabled == false); // Morgana: winter uniform is disabled.
     assert(registry.find(0x7036)->enabled == false); // Akechi: summer clothes are disabled.
     assert(registry.find(0x70E1)->enabled == false); // Sumire: Starlight Outfit is disabled.

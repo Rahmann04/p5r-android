@@ -74,7 +74,6 @@ std::string yumizuki_name(Character c) {
 
 std::string game_costume_name(Character c, uint16_t set) {
     if (set == 0) return default_name(c);
-    if (set == 10) return "St. Hermelin High";
     if (set == 12) return catherine_name(c);
     if (set == 14) return butler_name(c);
     if (set == 19) return yumizuki_name(c);
@@ -90,6 +89,7 @@ std::string game_costume_name(Character c, uint16_t set) {
             default: break;
         }
     }
+    if (set == 10) return "St. Hermelin High";
     if (c == Character::Akechi) {
         if (set == 11) return "Kasugayama High";
         if (set == 13) return "Hazama's Uniform";
