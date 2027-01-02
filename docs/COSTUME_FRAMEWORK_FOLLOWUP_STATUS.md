@@ -202,3 +202,28 @@ Profile routing is conservative: if two selected character profiles claim the sa
 This still does not implement PC CRI `AddBind`: the callback is consulted only for read-only paths that reach HLE `nn::fs::OpenFile`. The native CRI resource wrappers have not been proven to reach that function. Per-costume bind selection also still lacks a verified live equipped-item ID.
 
 No build, test execution, workflow dispatch, or in-game validation was performed. The new test source is committed but unexecuted.
+
+
+## Source-only implementation continuation — explicit equipped-costume resolver
+
+A further Android adapter was added without introducing a guessed native hook or
+requesting another decompilation:
+
+- `resolve_costume_runtime_asset(character, equipped_item_id, virtual_path)`
+  now provides a single-snapshot path resolver for a caller that already has the
+  equipped item ID.
+- It first normalizes invalid/disabled costume IDs with the existing
+  PC-compatible `Registry::resolve_equipped` fallback.
+- It then applies PC-style costume-local bind precedence over global bind files.
+- If neither bind map contains the path, it checks the selected character asset
+  profile, matching the responsibility of PC `CharacterAssetsHook`.
+- Invalid character values are rejected.
+
+Regression assertions were added for local-over-global priority, global fallback,
+character-profile routing, invalid-ID fallback and invalid-character rejection.
+These assertions are source changes only; they have not been executed.
+
+This adapter closes a reusable runtime-resolution gap, but it does not itself
+discover the live equipped item ID or install a native model/CRI hook. The live
+hook and backend lifecycle remain unverified. No build, test, workflow or
+decompilation was run.

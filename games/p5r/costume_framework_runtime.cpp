@@ -193,6 +193,30 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
     return match;
 }
 
+std::optional<std::string> resolve_costume_runtime_asset(Character character, uint16_t equipped_item_id,
+                                                          const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    const uint8_t raw_character = static_cast<uint8_t>(character);
+    if (!snapshot || raw_character < 1 || raw_character > Registry::kCharactersPerSet)
+        return std::nullopt;
+
+    // Match the PC CostumeRegistry's ToValidCostumeItemId behavior before selecting
+    // costume-specific AddBind payloads. This keeps invalid/disabled IDs from routing
+    // assets through an unrelated costume record.
+    const uint16_t valid_item_id = snapshot->resolve_equipped(character, equipped_item_id);
+    if (auto costume_bind = snapshot->resolve_bind_asset(valid_item_id, virtual_path))
+        return costume_bind;
+
+    // Character profile assets are the equivalent of the PC CharacterAssetsHook:
+    // they are selected per character and do not require a costume-local bind entry.
+    const uint8_t profile = snapshot->character_asset_profile(character);
+    if (profile != 0) {
+        if (auto character_asset = snapshot->resolve_character_asset(character, profile, virtual_path))
+            return character_asset;
+    }
+    return std::nullopt;
+}
+
 uint8_t selected_character_asset_profile(Character character) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->character_asset_profile(character) : 0;

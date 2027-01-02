@@ -69,6 +69,14 @@ int main() {
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     assert(resolve_runtime_asset("GUI/face.bin") == character_asset.string());
     assert(resolve_runtime_asset("CONTENT/shared.bin") == high_global_bind.string());
+    // The explicit-character adapter follows PC AddBind ordering: a costume-local
+    // bind wins over the global bind, then the selected character profile is consulted.
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/shared.bin") == local_bind.string());
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/global-only.bin") == global_only_bind.string());
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "GUI/face.bin") == character_asset.string());
+    // Invalid/disabled costume IDs are normalized through the PC-style valid-ID fallback.
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x7FFF, "CONTENT/shared.bin") == high_global_bind.string());
+    assert(!resolve_costume_runtime_asset(static_cast<Character>(0), 0x711E, "CONTENT/shared.bin"));
     // A shared virtual path claimed by two selected character profiles is ambiguous.
     assert(set_character_asset_profile(Character::Ann, 1));
     assert(!resolve_runtime_asset("GUI/face.bin"));
