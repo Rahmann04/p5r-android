@@ -275,3 +275,29 @@ The native costume record now keeps the CRI-relative bind path separate from the
 - Relative paths escaping the costumes root are rejected during runtime registration.
 
 This fixes a foundational mismatch in the earlier registry implementation. It still does not bind the loose file into CRI; the Android CRI BindFiles equivalent remains the next major integration task.
+
+
+## Stage 6 implementation committed: global bind-root discovery
+
+The scanner now distinguishes both fork-style global bind roots (romfs/bind) and the original PC framework's global costume bind root (romfs/costumes/bind). Per-costume bind folders remain attached to their costume entries and are not conflated with either global root.
+
+This is discovery only. It does not register files with CRI, and no claim of loose-file binding support is made.
+
+## Ghidra Run #9 and next analysis pass
+
+Run #9 completed its GitHub Actions job successfully, but Ghidra logged an analysis timeout at 600 seconds. It exported 31,183 functions and 447 string-xref candidate decompilations. The artifact did not contain the newer costume-target-xrefs.tsv / costume-target-functions.txt exports because the targeted-export script was updated after Run #9.
+
+The current analysis branch contains the targeted export script, with seed addresses for the model/GAP path builders, table loader, existing CPK binder, and downstream file lookup candidates. Run #10 must be dispatched on the costume-framework-analysis branch to produce those direct-caller decompilations. No dispatch capability is available in this session, so that analysis run has not been started.
+
+## Current implementation state after Stage 6
+
+- Runtime registry and mod metadata application: implemented.
+- Built-in catalog and per-character mod slot allocation: implemented.
+- Existing costume replacement discovery: implemented.
+- New costume GMD host path and CRI-relative path are stored separately: implemented.
+- Both global bind-root conventions are detected; per-costume bind roots are retained: implemented.
+- CRI loose-file binder and actual BindFiles registration: not implemented.
+- Switch ITEM.TBL virtual section: not implemented pending target layout verification.
+- ARM64 equipment, GMD, item name/count, description, character-asset and save-load hooks: not implemented pending target decompilation and ABI proof.
+- Native tests/build: not executed. The local container cannot resolve GitHub to clone the repository, and no P5R build workflow was dispatched.
+- Latest P5R development commit at this update: fcde008d7ddf4bd5c05cc7e75c3fd968d380e7e1.
