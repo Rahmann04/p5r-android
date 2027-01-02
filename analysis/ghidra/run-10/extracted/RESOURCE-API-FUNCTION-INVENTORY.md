@@ -38,3 +38,10 @@ Table strings `battle/table/ITEM.TBL`, `PLAYER.TBL`, `UNIT.TBL`, `VISUAL.TBL`, a
 ## Next selection
 
 Highest priority: the implementation bodies and xrefs for `0x8A7990`, `0x8A7920`, `0x8A7DB0`, `0x8A7E50`, and `0x8A79D0`; then their callers/callees and error branches. After that, expand `0xB3B3C0` callers for character/GAP context and find an actual function/data-reference path for ITEM.TBL and equipment IDs.
+
+
+## Cross-subsystem clarification from Run 9
+
+The Run 9 table-loader decompilation shows `thunk_FUN_7100fc5190(path, 0, 0, 0)` being used to create asynchronous requests for battle table files such as ITEM.TBL, PLAYER.TBL, UNIT.TBL, and VISUAL.TBL. It is then polled via `thunk_FUN_7100fc5330`, data is obtained through `thunk_FUN_7100fc5340`, and request lifecycle functions `thunk_FUN_7100fc5090` / `thunk_FUN_7100fc5360` are called in later states.
+
+This gives `0xFC5190` a concrete table-loading use. It must not be treated as a CRI loose-file AddBind hook based only on its path argument or its path-keyed object/list shape. Its table-request behavior and the CRI resource-open family at `0x8A7990` are separate evidence tracks until a direct call relationship is demonstrated.
