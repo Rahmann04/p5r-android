@@ -24,6 +24,8 @@ int main(){
   if(e.owner_mod=="LowPack"&&e.character==Character::Joker&&e.kind==ModEntryKind::NewOutfit&&e.display_name=="Blue Suit"){
    new_joker=true;assert(e.config_valid);assert(!e.config_file.empty()&&!e.description_file.empty()&&!e.bind_root.empty());
    assert(e.config.has_name&&e.config.name=="Neon # Joker"&&e.config.is_default&&e.config.character_assets==2);
+   assert(e.bind_assets.size()==1);
+   assert(e.bind_assets.at("Content/sample.bin")==low/"costumes/joker/Blue Suit/bind/Content/sample.bin");
   }
   if(e.owner_mod=="LowPack"&&e.character==Character::Ann&&e.kind==ModEntryKind::ExistingOutfitReplacement){
    ann_override=true;assert(!e.config_valid);assert(e.model_file.empty()&&!e.config_file.empty()&&!e.config.is_default&&e.config.character_assets==0);
