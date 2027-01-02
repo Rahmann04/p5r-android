@@ -81,23 +81,25 @@ Detailed scope and completion gates:
 `Rahmann04/mewmew/analysis/COSTUME_FRAMEWORK_IMPLEMENTATION_GATES.md`
 on branch `analysis`.
 
-## Implementation gate
+## Implementation gate (adapter-based port supersedes the original gate)
 
-Do not add an equipment hook, ITEM.TBL mutation, or CRI wrapper hook until the
-analysis proves:
+The original gate correctly prohibited guessing native ABIs and unrelated memory
+addresses, but it was too restrictive as a porting strategy. The implementation
+now adapts PC framework behavior through known Android boundaries instead of
+waiting for exact PC hook parity:
 
-1. Which ITEM.TBL section and fields map a costume record to its item ID and
-   character.
-2. Where the currently equipped item ID is read, written and persisted.
-3. How that ID reaches the model-path/resource selection.
-4. Which filesystem/binder backend the generic wrappers use and the full
-   resource handle lifecycle.
-5. A compatible interception point and the priority semantics for costume
-   local binds versus global binds.
+1. ITEM.TBL virtual rows are expanded after the known native parser.
+2. Model path requests are adapted through the existing formatter hook.
+3. Costume/global/profile file replacement uses the existing HLE file-handle
+   lifecycle when requests reach `nn::fs::OpenFile`.
+4. PC item-name/count, equipped-state, GAP ID, EMT/GAP and AddBind semantics are
+   represented by native runtime adapters and registry rules.
 
-After those facts are proven, implement only on
-`Rahmann04/p5r-android`, branch `development`, and connect the existing
-registry and Mod Manager flow to the verified runtime mechanism.
+The remaining native consumers must still be connected where their Android
+callsites are known. Do not invent ARM64 offsets or function signatures merely
+to make an adapter appear integrated. Keep all implementation on
+`Rahmann04/p5r-android`, branch `development`, and preserve the Mod Manager
+and user-visible mod-root flow.
 
 ## Verification
 
@@ -383,3 +385,28 @@ invalid IDs above the table: PC treats them as outfits, returns the fallback lab
 forces their count to zero, and suppresses inventory writes. The native table
 registration and model-path hook remain restricted to IDs with actual virtual rows,
 so the wider compatibility range cannot cause an out-of-bounds table/model lookup.
+
+
+## Current implementation snapshot
+
+Latest adapter additions:
+- PC GAP-safe synthetic outfit IDs use four rotating scratch sets.
+- PC's full outfit predicate (0x7000..0x7FFF) is distinct from the actual
+  virtual ITEM.TBL row range (0x7000..0x7B1D).
+- All observed equipped-state reads use acquire semantics.
+- Model path matching is case-insensitive and normalizes slash direction.
+
+Still not complete as in-game integrations:
+- Item-name and item-count adapters are not yet called by the game's native
+  inventory consumers.
+- The runtime equipped-state setter is not wired to a verified game SET_EQUIP
+  or save-load consumer.
+- GAP synthetic-ID and EMT/GAP adapters are not yet wired to their native
+  consumers.
+- PC BGME/BattleThemes and description-BMD integrations have no equivalent
+  Android consumer connected here.
+- The CRI bridge is effective only for requests that reach the HLE RomFS
+  OpenFile path; a bypassing CRI manager remains outside this bridge.
+
+These are explicit integration gaps, not reasons to request another decompilation
+or to describe source adapters as completed in-game features.
