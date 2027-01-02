@@ -32,7 +32,8 @@ public:
  bool update_costume(uint16_t,const CostumeConfig&,std::string model_bind_path={});
  bool apply_mod_metadata(uint16_t,const std::string& owner_mod,const CostumeConfig&,
                          const std::string& model_path,const std::string& description_path,
-                         const std::string& bind_root,const std::map<std::string,std::string>& assets);
+                         const std::string& bind_root,const std::map<std::string,std::string>& assets,
+                         bool has_config);
  bool set_enabled(uint16_t,bool);
  void set_character_asset_profile(Character,uint8_t);
  const CostumeRecord* find(uint16_t) const;

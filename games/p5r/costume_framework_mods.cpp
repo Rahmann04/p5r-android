@@ -75,7 +75,7 @@ std::string filename(const fs::path&p){auto v=p.filename().u8string();return std
 bool has_any(const fs::path&p){std::error_code e;for(fs::directory_iterator i(p,e),end;!e&&i!=end;i.increment(e))if(regular(i->path())||directory(i->path()))return true;return false;}
 void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
  if(!directory(folder))return;const fs::path cfg=folder/"config.yaml",desc=folder/"description.msg";
- if(regular(cfg)){item.config_file=cfg;parse_config(cfg,item.config,result.warnings);}
+ if(regular(cfg)){item.config_file=cfg;CostumeConfig parsed;item.config_valid=parse_config(cfg,parsed,result.warnings);if(item.config_valid)item.config=std::move(parsed);}
  if(regular(desc))item.description_file=desc;
  const fs::path bind=folder/"bind";if(directory(bind))item.bind_root=bind;
  for(const char*n:kNamedAssets){const fs::path p=folder/n;if(regular(p))item.assets.emplace(n,p);}

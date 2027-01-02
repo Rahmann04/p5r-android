@@ -188,14 +188,15 @@ bool Registry::update_costume(uint16_t id, const CostumeConfig& config, std::str
 bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
                                     const CostumeConfig& config, const std::string& model_path,
                                     const std::string& description_path, const std::string& bind_root,
-                                    const std::map<std::string, std::string>& assets) {
+                                    const std::map<std::string, std::string>& assets,
+                                    bool has_config) {
     auto it = records_.find(id);
     if (it == records_.end())
         return false;
     CostumeRecord& record = it->second;
     record.owner_mod = owner_mod;
-    record.config = config;
-    if (config.has_name)
+    if (has_config) record.config = config;
+    if (has_config && config.has_name)
         record.name = config.name;
     if (!model_path.empty())
         record.model_bind_path = model_path;

@@ -11,7 +11,7 @@ struct ModEntry{
  Character character=Character::Joker;ModEntryKind kind=ModEntryKind::NewOutfit;
  std::string owner_mod,display_name;
  std::filesystem::path costume_root,model_file,config_file,description_file,bind_root;
- CostumeConfig config;
+ CostumeConfig config;bool config_valid=false;
  std::map<std::string,std::filesystem::path> assets;
 };
 struct ModScanResult{std::vector<ModSource> sources;std::vector<ModEntry> entries;std::vector<std::string>warnings;};

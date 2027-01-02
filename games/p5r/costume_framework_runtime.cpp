@@ -42,7 +42,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             const auto id = registry.register_mod_costume(entry.character, entry.display_name,
                                                            entry.owner_mod, model, entry.config);
             if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                                     model, description, bind, assets)) {
+                                                     model, description, bind, assets, entry.config_valid)) {
                 ++failed;
                 continue;
             }
