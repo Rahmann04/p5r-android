@@ -29,6 +29,9 @@ int main() {
     const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
     touch(model);
     const fs::path config = model.parent_path() / "config.yaml";
+    const fs::path character_asset = root / "characters" / "Joker" / "1" / "gui" / "face.bin";
+    fs::create_directories(character_asset.parent_path());
+    { std::ofstream out(character_asset, std::ios::binary); out << "gui"; }
     { std::ofstream out(config); out << "character_assets: slot_1\n"; }
 
     initialize_from_mod_roots({root});
@@ -40,6 +43,8 @@ int main() {
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
     assert(resolve_model(0x711E));
+    assert(resolve_character_asset(Character::Joker, 1, "GUI/face.bin") == character_asset.string());
+    assert(!resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
     assert(set_character_asset_profile(Character::Joker, 1));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);

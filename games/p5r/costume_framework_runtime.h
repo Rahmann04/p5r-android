@@ -19,4 +19,5 @@ std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
 std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& asset_name);
 std::optional<std::string> resolve_description(uint16_t item_id);
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path);
+std::optional<std::string> resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path);
 } // namespace nx::p5r::costumes

@@ -44,6 +44,11 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             global_binds.insert_or_assign(virtual_path, host_path.string());
         global_bind_files += global_binds.size();
         registry.apply_global_bind_assets(global_binds);
+        for (const auto& [slot, files] : source.character_assets) {
+            std::map<std::string,std::string> assets;
+            for (const auto& [virtual_path, host_path] : files) assets.emplace(virtual_path, host_path.string());
+            registry.apply_character_assets(static_cast<Character>(slot.first), slot.second, assets);
+        }
         nx::log("p5r costume framework: source=%s costumes=%s bind=%s",
                 source.owner_mod.c_str(), source.has_costumes ? "yes" : "no",
                 source.has_bind ? "yes" : "no");
@@ -139,6 +144,11 @@ std::optional<std::string> resolve_description(uint16_t item_id) {
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->resolve_bind_asset(item_id, virtual_path) : std::nullopt;
+}
+
+std::optional<std::string> resolve_character_asset(Character character, uint8_t profile, const std::string& virtual_path) {
+    const auto snapshot = runtime_registry();
+    return snapshot ? snapshot->resolve_character_asset(character, profile, virtual_path) : std::nullopt;
 }
 
 }
