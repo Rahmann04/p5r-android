@@ -17,7 +17,12 @@ uint8_t selected_character_asset_profile(Character character);
 // Stable read-only runtime facade. Each call resolves against one retained immutable snapshot.
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id);
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
+// Resolve a character's current model after applying the PC-compatible invalid/disabled-ID fallback.
+std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id);
 std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& asset_name);
+// Resolve an optional costume payload using the same equipped-ID fallback as the PC framework.
+std::optional<std::string> resolve_equipped_asset(Character character, uint16_t equipped_item_id,
+                                                   const std::string& asset_name);
 std::optional<std::string> resolve_description(uint16_t item_id);
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path);
 std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_path);

@@ -227,3 +227,24 @@ This adapter closes a reusable runtime-resolution gap, but it does not itself
 discover the live equipped item ID or install a native model/CRI hook. The live
 hook and backend lifecycle remain unverified. No build, test, workflow or
 decompilation was run.
+
+
+## Equipped model and optional payload adapters
+
+The runtime facade now also exposes two PC-semantics adapters:
+
+- `resolve_equipped_model(character, equipped_item_id)` validates the character,
+  normalizes an invalid/disabled item ID using the registry's PC-compatible
+  fallback, verifies that the resolved record belongs to that character, and
+  returns the model's virtual/host path pair.
+- `resolve_equipped_asset(character, equipped_item_id, asset_name)` applies the
+  same ID and character validation before resolving optional costume payloads
+  such as weapon GMDs, cut-ins, GUI assets and BCD files.
+
+Regression assertions cover a mod outfit model, invalid character rejection and
+fallback behavior. These are not native hooks: the game must still supply its
+live equipped item ID and redirect the engine's model/resource request to these
+adapters. No such ABI was inferred or patched here.
+
+
+Test expectation correction: invalid equipped IDs fall back to the first active costume when no explicit default is configured. In this fixture that is the registered Joker mod outfit, so both model and local-bind resolution correctly target that mod outfit rather than the built-in default/global bind.

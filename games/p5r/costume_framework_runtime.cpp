@@ -149,9 +149,34 @@ std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id) {
     return snapshot ? snapshot->resolve_model(item_id) : std::nullopt;
 }
 
+std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id) {
+    const auto snapshot = runtime_registry();
+    const uint8_t raw_character = static_cast<uint8_t>(character);
+    if (!snapshot || raw_character < 1 || raw_character > Registry::kCharactersPerSet)
+        return std::nullopt;
+    const uint16_t valid_item_id = snapshot->resolve_equipped(character, equipped_item_id);
+    const CostumeRecord* record = snapshot->find(valid_item_id);
+    if (!record || record->character != character)
+        return std::nullopt;
+    return snapshot->resolve_model(valid_item_id);
+}
+
 std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& asset_name) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->resolve_asset(item_id, asset_name) : std::nullopt;
+}
+
+std::optional<std::string> resolve_equipped_asset(Character character, uint16_t equipped_item_id,
+                                                   const std::string& asset_name) {
+    const auto snapshot = runtime_registry();
+    const uint8_t raw_character = static_cast<uint8_t>(character);
+    if (!snapshot || raw_character < 1 || raw_character > Registry::kCharactersPerSet)
+        return std::nullopt;
+    const uint16_t valid_item_id = snapshot->resolve_equipped(character, equipped_item_id);
+    const CostumeRecord* record = snapshot->find(valid_item_id);
+    if (!record || record->character != character)
+        return std::nullopt;
+    return snapshot->resolve_asset(valid_item_id, asset_name);
 }
 
 std::optional<std::string> resolve_description(uint16_t item_id) {

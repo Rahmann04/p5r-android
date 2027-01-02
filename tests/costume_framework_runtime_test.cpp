@@ -55,6 +55,13 @@ int main() {
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
     assert(resolve_model(0x711E));
+    const auto equipped_model = resolve_equipped_model(Character::Joker, 0x711E);
+    assert(equipped_model && equipped_model->virtual_path == "Joker/Snapshot Suit.gmd");
+    assert(equipped_model->host_path == model.string());
+    const auto fallback_model = resolve_equipped_model(Character::Joker, 0x7FFF);
+    assert(fallback_model && fallback_model->virtual_path == "Joker/Snapshot Suit.gmd");
+    assert(!resolve_equipped_model(static_cast<Character>(0), 0x711E));
+    assert(!resolve_equipped_asset(static_cast<Character>(0), 0x711E, "battle_cutin.dds"));
     // Per-costume bind payloads override global binds; later (higher-priority) roots win globally.
     assert(resolve_bind_asset(0x711E, "CONTENT/shared.bin") == local_bind.string());
     assert(resolve_global_bind_asset("content/SHARED.bin") == high_global_bind.string());
@@ -75,7 +82,7 @@ int main() {
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/global-only.bin") == global_only_bind.string());
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "GUI/face.bin") == character_asset.string());
     // Invalid/disabled costume IDs are normalized through the PC-style valid-ID fallback.
-    assert(resolve_costume_runtime_asset(Character::Joker, 0x7FFF, "CONTENT/shared.bin") == high_global_bind.string());
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x7FFF, "CONTENT/shared.bin") == local_bind.string());
     assert(!resolve_costume_runtime_asset(static_cast<Character>(0), 0x711E, "CONTENT/shared.bin"));
     // A shared virtual path claimed by two selected character profiles is ambiguous.
     assert(set_character_asset_profile(Character::Ann, 1));
