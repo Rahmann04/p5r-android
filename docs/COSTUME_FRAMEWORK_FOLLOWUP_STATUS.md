@@ -284,3 +284,17 @@ the model formatter's 16-bit field is still assumed to be the item ID. The ID is
 published only after the registry confirms the exact character and active record.
 The model-path hook also writes through the emulator guest-memory accessor rather
 than treating a guest address as a host pointer.
+
+
+## Costume-local versus global bind precedence
+
+The runtime now distinguishes costume-local bind lookup from global bind fallback.
+This prevents another character's global bind from making a valid costume-local
+mapping appear ambiguous. The loose-file resolver also supports exact basename
+matching for the framework's named optional payloads (cut-ins, portraits, BCDs,
+weapons and music files), while rejecting conflicting matches across simultaneously
+observed equipped costumes.
+
+This is a best-effort filesystem bridge. Assets that the game loads through in-memory
+CRI bind APIs or non-file callbacks still require native consumers; this change does
+not claim those APIs have been intercepted.

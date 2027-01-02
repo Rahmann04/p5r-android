@@ -83,6 +83,8 @@ int main() {
     // The explicit-character adapter follows PC AddBind ordering: a costume-local
     // bind wins over the global bind, then the selected character profile is consulted.
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/shared.bin") == local_bind.string());
+    assert(first->resolve_costume_bind_asset(0x711E, "CONTENT/shared.bin") == local_bind.string());
+    assert(!first->resolve_costume_bind_asset(0x711E, "CONTENT/global-only.bin"));
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/global-only.bin") == global_only_bind.string());
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "GUI/face.bin") == character_asset.string());
     // Invalid/disabled costume IDs are normalized through the PC-style valid-ID fallback.

@@ -224,11 +224,29 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
         const auto character = static_cast<Character>(i);
         const uint16_t observed = observed_equipped_costumes()[i - 1];
         if (observed) {
-            if (auto costume = snapshot->resolve_bind_asset(
+            if (auto costume = snapshot->resolve_costume_bind_asset(
                     snapshot->resolve_equipped(character, observed), virtual_path)) {
                 if (match && *match != *costume) return std::nullopt;
                 match = std::move(costume);
             }
+        }
+    }
+    if (match) return match;
+
+    // Named PC framework payloads (cut-ins, portraits, BCDs and weapons) are
+    // indexed by filename. Accept an exact basename match for loose-file opens;
+    // reject cross-character collisions rather than selecting an arbitrary mod.
+    std::string basename = virtual_path;
+    const size_t slash = basename.find_last_of("/\\");
+    if (slash != std::string::npos) basename.erase(0, slash + 1);
+    for (uint8_t i = 1; i <= Registry::kCharactersPerSet; ++i) {
+        const uint16_t observed = observed_equipped_costumes()[i - 1];
+        if (!observed) continue;
+        const auto character = static_cast<Character>(i);
+        const uint16_t valid = snapshot->resolve_equipped(character, observed);
+        if (auto named = snapshot->resolve_asset(valid, basename)) {
+            if (match && *match != *named) return std::nullopt;
+            match = std::move(named);
         }
     }
     if (match) return match;

@@ -317,6 +317,16 @@ std::optional<std::string> Registry::resolve_description(uint16_t costume_id) co
     return costume->description_path;
 }
 
+std::optional<std::string> Registry::resolve_costume_bind_asset(uint16_t costume_id,
+                                                               const std::string& virtual_path) const {
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
+    const CostumeRecord* costume = find(costume_id);
+    if (!costume) return std::nullopt;
+    const auto local = costume->bind_assets.find(key);
+    return local == costume->bind_assets.end() ? std::nullopt : std::optional<std::string>(local->second);
+}
+
 std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
                                                        const std::string& virtual_path) const {
     const std::string key = canonical_bind_path(virtual_path);

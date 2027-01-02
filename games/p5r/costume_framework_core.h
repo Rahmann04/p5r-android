@@ -65,6 +65,8 @@ public:
  std::optional<std::string> resolve_description(uint16_t costume_id) const;
  // Resolve a CRI-relative bind destination; costume-local payloads override global binds.
  std::optional<std::string> resolve_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;
+ // Costume-local only; does not fall through to global bind mappings.
+ std::optional<std::string> resolve_costume_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;
  std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_path) const;
 private:
  static constexpr size_t index(Character c){return static_cast<size_t>(c)-1;}
