@@ -781,10 +781,11 @@ void game::after_init() {
     set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
         p5r::costumes::initialize_from_mod_roots(roots);
     });
-    // Global Costume Framework bind assets can now replace matching RomFS loose-file opens
-    // handled by nn::fs. Costume-local bind assets still require a verified equipped-outfit hook.
+    // Costume Framework global binds and selected character-profile assets can replace
+    // matching RomFS loose-file opens handled by nn::fs. Per-costume binds still require
+    // the native equipped-outfit source and are intentionally not guessed here.
     set_mod_file_resolver([](const std::string& virtual_path) -> std::optional<std::filesystem::path> {
-        const auto host_path = p5r::costumes::resolve_global_bind_asset(virtual_path);
+        const auto host_path = p5r::costumes::resolve_runtime_asset(virtual_path);
         if (!host_path || host_path->empty()) return std::nullopt;
         return std::filesystem::u8path(*host_path);
     });
