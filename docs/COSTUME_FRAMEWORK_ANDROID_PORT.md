@@ -421,3 +421,10 @@ The facade is an integration boundary only. It does not install game hooks or re
 ## Per-character asset profile state — 2027-01-02
 
 The runtime exposes a validated profile-selection API for each character (default profile 0, framework slots 1–16). Profile changes publish a new immutable registry snapshot, and selected values are reapplied when mod roots are rescanned. The runtime test now covers profile matching, invalid profile rejection, and persistence across a rescan. This completes native profile state management only; it does not add a Mod Manager control or connect profiles to game asset hooks.
+
+
+## Character asset directory discovery and native resolver — 2027-01-02
+
+The native scanner now recognizes the PC framework's per-mod `characters/<Character>/<numeric slot>/` layout for all ten supported characters and slots 0–16. It retains each payload using a relative virtual path and its separate Android host path, including files beneath `femulator/spd`, `femulator/bf`, and `femulator/pak`. Empty slots, unknown character folders, invalid slot names, symlinks, and unsafe relative paths are not registered.
+
+The immutable costume registry stores these per-character/per-slot manifests and exposes a case-insensitive, traversal-safe resolver. Higher-priority mod roots overlay lower-priority roots in scan order. This is metadata/resolver work only: it does not emulate SPD/BF/PAK behavior, call CRI AddBind, or redirect live game asset requests. Those consumers remain inactive pending verified native interfaces.
