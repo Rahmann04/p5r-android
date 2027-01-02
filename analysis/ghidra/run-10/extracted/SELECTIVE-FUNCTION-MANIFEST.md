@@ -23,6 +23,13 @@ The 18 decompilations in `costume-target-functions.txt` are the current seed set
 - `0x71008A90A0`, `0x71008A92E0` — regional/patch CPK archive mounting path.
 - `0x7100FC5190` — path-keyed object/list insertion candidate; semantics are not proven to be CRI AddBind.
 
+### Expanded character-asset consumers
+- `0x7100B3B3C0` — field-character state machine; directly constructs the field-character GAP path and calls the `0x8A7990` open / `0x8A7DB0` readiness / `0x8A7920` release family. This establishes a concrete consumer path, not the wrappers' ABI or costume binding semantics.
+- `0x7100E05690` — derives character EMT GAP paths from entity/type state and passes them to a resource helper.
+- `0x7100960930` — builds Persona GT GAP path, creates a resource descriptor, and queues it through `fclCmbModel`.
+
+Exact decompilations are stored in `character-asset-consumers.txt`.
+
 ## Deliberately not treated as proven
 - `0x710089BF90` is marked `(no function)` in the xref export. It is not an ITEM.TBL loader hook.
 - `0x71008A7990` and `0x71008A79C0` are referenced as wrappers, but their bodies are not present in this curated 18-function set.
