@@ -50,6 +50,8 @@ Event and battle-GUI consumers are now also preserved in `event-gui-asset-consum
 
 This confirms the same broad resource helper family services multiple asset classes. It does not establish that every helper is the same backend or that the helpers implement CRI bind overrides.
 
+Battle-character GAP coverage is extended by `FUN_71005ACBFC`, preserved in `battle-character-gap-consumer.txt`. It constructs the `bb...a/b/c.GAP` paths and uses `FUN_7100E05690` plus resource lifecycle helpers. A larger related candidate, `FUN_710043F670`, references the same paths but its existing decompilation failed by timeout; no body is fabricated or inferred for it.
+
 ## Limits
 
 The 330-function candidate export does not include the bodies for these resource API functions. The function index proves that the functions exist and provides their sizes; it does not expose their machine instructions, calling convention, argument meanings, or internal calls. The small wrapper sizes suggest some entries may be thunks, but size alone is insufficient to classify them.
