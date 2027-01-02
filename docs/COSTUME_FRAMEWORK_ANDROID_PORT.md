@@ -428,3 +428,8 @@ The runtime exposes a validated profile-selection API for each character (defaul
 The native scanner now recognizes the PC framework's per-mod `characters/<Character>/<numeric slot>/` layout for all ten supported characters and slots 0–16. It retains each payload using a relative virtual path and its separate Android host path, including files beneath `femulator/spd`, `femulator/bf`, and `femulator/pak`. Empty slots, unknown character folders, invalid slot names, symlinks, and unsafe relative paths are not registered.
 
 The immutable costume registry stores these per-character/per-slot manifests and exposes a case-insensitive, traversal-safe resolver. Higher-priority mod roots overlay lower-priority roots in scan order. This is metadata/resolver work only: it does not emulate SPD/BF/PAK behavior, call CRI AddBind, or redirect live game asset requests. Those consumers remain inactive pending verified native interfaces.
+
+
+## Mod Manager profile controls and persistent selection
+
+The launcher Mod Manager exposes a per-character asset profile selector for Joker, Ryuji, Morgana, Ann, Yusuke, Makoto, Haru, Futaba, Akechi, and Sumire. Each selector stores `P5R_COSTUME_ASSETS_<CHARACTER>=0..16` in the existing user-visible `config.txt`. Android runtime initialization reads these settings when mod roots are mounted, applies them to the immutable registry, and preserves the selected profile across process restarts and rescans. Profile 0 is the default; 1–16 select the corresponding framework asset slot. This controls registry profile matching and resolver selection; it does not itself install missing game-side asset hooks.

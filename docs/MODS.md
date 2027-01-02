@@ -14,3 +14,6 @@ The first entry in `.load_order` has the highest priority. Loose-file overlays a
 The Mod Manager labels recognized Costume Framework folders separately from Multi-CPK and generic LayeredFS mods. It also preserves the existing priority, enable/disable, selection, and delete controls. Import staging folders are hidden and removed after success or failure; installed content remains visible under the user-facing mods directory.
 
 Costume Framework directory discovery and metadata resolution do not by themselves activate game-side costume selection, CRI loose-file binds, character SPD/BF/PAK consumers, ITEM.TBL virtual entries, or equipment/menu hooks. Those require verified native runtime interfaces and are not claimed as active until integrated.
+
+
+The Mod Manager also provides per-character Costume Framework asset profile selectors. They persist in the existing `config.txt` as `P5R_COSTUME_ASSETS_<CHARACTER>=0..16` and are applied by the Android native runtime on the next game start.

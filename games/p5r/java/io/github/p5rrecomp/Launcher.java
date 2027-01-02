@@ -2055,6 +2055,71 @@ public class Launcher extends Activity {
         return col;
     }
 
+    private static final String[] COSTUME_PROFILE_CHARACTERS = {
+            "Joker", "Ryuji", "Morgana", "Ann", "Yusuke", "Makoto", "Haru", "Futaba", "Akechi", "Sumire"
+    };
+    private String costumeProfileKey(String character) {
+        return "P5R_COSTUME_ASSETS_" + character.toUpperCase(Locale.ROOT);
+    }
+    private int readCostumeProfile(String character) {
+        String value = readConfig(new File(dataDir(), "config.txt")).get(costumeProfileKey(character));
+        if (value == null) return 0;
+        try { int profile = Integer.parseInt(value.trim()); return profile >= 0 && profile <= 16 ? profile : 0; }
+        catch (NumberFormatException ignored) { return 0; }
+    }
+    private boolean writeCostumeProfile(String character, int profile) {
+        if (profile < 0 || profile > 16 || !hasAccess()) return false;
+        File configFile = new File(dataDir(), "config.txt");
+        Map<String, String> settings = readConfig(configFile);
+        settings.put(costumeProfileKey(character), Integer.toString(profile));
+        return writeConfig(configFile, settings);
+    }
+    private void addCostumeProfileControls(LinearLayout list) {
+        TextView heading = new TextView(this);
+        heading.setText(t("PROFIL ASET KARAKTER", "CHARACTER ASSET PROFILES"));
+        heading.setTypeface(P5Theme.condensedBold()); heading.setTextSize(14f);
+        heading.setTextColor(P5Theme.PAPER_WHITE); heading.setPadding(dp(8), dp(8), dp(8), dp(4));
+        list.addView(heading);
+        TextView description = new TextView(this);
+        description.setText(t("Pilih slot aset untuk setiap karakter. Profil diterapkan saat game dimulai ulang.",
+                "Choose the asset slot for each character. Profiles apply when the game restarts."));
+        description.setTypeface(P5Theme.bodyRegular()); description.setTextSize(11.5f);
+        description.setTextColor(P5Theme.MUTED_TEXT); description.setPadding(dp(8), 0, dp(8), dp(8));
+        list.addView(description);
+        final String[] labels = new String[17]; labels[0] = t("Default", "Default");
+        for (int i = 1; i <= 16; i++) labels[i] = "Slot " + i;
+        for (final String character : COSTUME_PROFILE_CHARACTERS) {
+            P5Views.AngledRowLayout row = new P5Views.AngledRowLayout(this);
+            TextView name = new TextView(this); name.setText(character);
+            name.setTypeface(P5Theme.condensedBold()); name.setTextSize(14f);
+            name.setTextColor(P5Theme.PAPER_WHITE);
+            row.addView(name, new LinearLayout.LayoutParams(0, dp(38), 1f));
+            final P5Views.SlashButton profileButton = new P5Views.SlashButton(
+                    this, labels[readCostumeProfile(character)], false, 36);
+            profileButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    int current = readCostumeProfile(character);
+                    P5Views.showPickerDialog(Launcher.this, character + " — " + t("Profil aset", "Asset profile"),
+                            labels, current, new P5Views.OnModalPick() {
+                                @Override public void onPick(int selected) {
+                                    if (!writeCostumeProfile(character, selected)) {
+                                        tell(t("Error", "Error"), t("Profil aset tidak dapat disimpan.",
+                                                "Could not save character asset profile."));
+                                        return;
+                                    }
+                                    profileButton.setText(labels[selected]);
+                                }
+                            });
+                }
+            });
+            row.addView(profileButton, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(4); list.addView(row, rowLp);
+        }
+    }
+
     private View buildModsPanel() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -2083,6 +2148,7 @@ public class Launcher extends Activity {
         manualInstallInfo.setTextColor(P5Theme.MUTED_TEXT);
         manualInstallInfo.setPadding(dp(8), 0, dp(8), dp(12));
         list.addView(manualInstallInfo);
+        addCostumeProfileControls(list);
 
         P5Views.AngledRowLayout actions = new P5Views.AngledRowLayout(this);
         LinearLayout actionText = new LinearLayout(this);
