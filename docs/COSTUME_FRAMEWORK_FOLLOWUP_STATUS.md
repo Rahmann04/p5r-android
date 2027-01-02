@@ -446,3 +446,13 @@ are identical, the existing game-heap table is retained. This avoids accumulatin
 another 90 KiB allocation for scans that did not change costume availability.
 Changed tables still use copy-then-swap because the native table reader lifetime
 and release site are not established.
+
+
+## Canonical equipped-state publication
+
+The runtime publication boundary now normalizes every equipped costume ID against
+the current immutable registry before storing it. Invalid, disabled, removed, or
+cross-character IDs therefore cannot enter the observed equipped-state cache through
+a future adapter that calls the publisher directly. The runtime test source covers
+invalid and cross-character publication. This strengthens the shared adapter
+invariant; it does not claim that the native SET_EQUIP/save-load consumers are hooked.
