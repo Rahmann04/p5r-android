@@ -1,0 +1,38 @@
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace nx::p5r::costumes {
+
+// Native, endian-explicit data model for the PC framework's VirtualOutfitsSection.
+// This is deliberately a pure builder: it is not wired into ITEM.TBL until the
+// loaded game's section address, lifetime, and ABI are verified for the target build.
+struct VirtualOutfitEntry {
+    uint32_t icon = 4;
+    uint16_t unknown0 = 0;
+    uint16_t unknown1 = 0;
+    uint16_t unknown2 = 0;
+    uint16_t equippable_flags = 0;
+    uint16_t unknown3 = 0;
+    uint16_t unknown4 = 0;
+    uint16_t unknown5 = 0;
+    uint16_t unknown6 = 0;
+    uint16_t unknown7 = 0;
+    uint16_t unknown8 = 0x6400;
+    uint16_t unknown9 = 0;
+    uint16_t unknown10 = 0x1400;
+    uint16_t unknown11 = 0;
+    uint16_t unknown12 = 0;
+};
+static_assert(sizeof(VirtualOutfitEntry) == 32);
+
+inline constexpr size_t kVirtualOutfitEntryCount = (27 + 256) * 10 + 16;
+inline constexpr size_t kVirtualOutfitReservedEntries = 16;
+inline constexpr size_t kVirtualOutfitGameEntries = 27 * 10;
+
+std::vector<VirtualOutfitEntry> build_virtual_outfit_entries();
+uint32_t virtual_outfit_section_size_be();
+
+} // namespace nx::p5r::costumes

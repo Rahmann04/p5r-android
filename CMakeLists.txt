@@ -56,6 +56,10 @@ if(NX_TESTS AND NOT ANDROID)
                    games/p5r/costume_framework_core.cpp)
     target_include_directories(costume_framework_core_test PRIVATE games/p5r)
     add_test(NAME costume_framework_core COMMAND costume_framework_core_test)
+    add_executable(costume_framework_table_test tests/costume_framework_table_test.cpp
+                   games/p5r/costume_framework_table.cpp)
+    target_include_directories(costume_framework_table_test PRIVATE games/p5r)
+    add_test(NAME costume_framework_table COMMAND costume_framework_table_test)
 
     add_executable(costume_framework_mods_test tests/costume_framework_mods_test.cpp
                    games/p5r/costume_framework_mods.cpp games/p5r/costume_framework_core.cpp)
