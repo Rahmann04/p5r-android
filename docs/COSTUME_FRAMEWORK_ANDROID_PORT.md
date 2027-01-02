@@ -367,3 +367,33 @@ This is still a registry-level resolver, not a CRI hook. No file redirection is 
 The registry now exposes `resolve_model(item_id)`, returning the pair already retained for a costume: the CRI-relative virtual GMD path and its Android host-file path. It returns no mapping for built-in outfits or records that do not have both paths. This keeps the two path domains explicit for a future verified resource-request adapter and prevents callers from accidentally treating an Android filesystem path as a CRI path.
 
 This API is not itself a CRI bind, GMD hook, or equipment hook. The PC framework's `CostumeFactory.AddGmdFile` passes this pair to `ICriFsRedirectorApi.AddBind`; the Android fork still needs a proven ARM64 resource interception point and binder lifetime/priority behavior before this mapping can affect game loads. The API and unit assertions have been added, but tests have not been compiled or executed.
+
+
+## Native registry hardening — 2027-01-02
+
+The Android-side registry now publishes complete immutable snapshots. A rescan builds a separate registry and atomically publishes it only after discovery and metadata application finish. Readers can retain a `shared_ptr<const Registry>` snapshot across reloads; the previous registry remains alive until its last reader releases it. This removes the earlier reset-in-place race and prevents readers from observing a partially rebuilt registry.
+
+CRI-relative bind keys are canonicalized case-insensitively at registry insertion and lookup. Both slash styles are accepted as separators, while rooted paths, empty components, dot components, parent traversal, colons, and control characters are rejected. Costume-local mappings still take precedence over global mappings, and later/higher-priority mod roots still overwrite earlier global mappings.
+
+Costume replacement discovery now requires a real supported payload (model, config, description, named framework asset, or a real file beneath `bind/`). Empty placeholder directories and empty nested bind directories no longer become false costume replacements or consume outfit slots.
+
+Regression coverage added:
+- empty costume and bind-only directory rejection;
+- case-insensitive CRI bind lookup and slash normalization;
+- traversal rejection;
+- immutable runtime snapshot lifetime across a rescan.
+
+The new runtime snapshot test is registered in CMake. These tests have **not yet been compiled or executed** in this session. No Android workflow was dispatched.
+
+## Remaining integration blockers
+
+The native scanner and registry are still not an in-game Costume Framework implementation. The following must not be represented as complete:
+
+- No ARM64 CRI loose-file BindFiles adapter consumes the model and bind manifests. The existing `main+0x8A92E0` hook appends CPK archives only.
+- The virtual outfit table builder is not connected to the live ITEM.TBL loader.
+- Equipment, save/load, menu item names/counts/descriptions, GAP/EMT and GMD path hooks are not connected to verified ARM64 call contracts.
+- PC character asset emulation for SPD/BF/PAK has no Android-native equivalent wired in.
+- GUI, cut-in, AOA/Futaba animation, music and battle-theme consumers are not connected.
+- The Android Mod Manager has not yet exposed the PC framework's per-character asset-profile settings or opt-in framework dependency metadata.
+
+These are not safe to activate by reusing PC x64 hooks or by guessing Switch offsets/ABIs. Existing source and the already committed analysis are insufficient to prove those contracts. The current changes deliberately harden the native foundation without enabling unverified hooks.
