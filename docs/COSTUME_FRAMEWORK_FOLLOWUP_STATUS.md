@@ -179,3 +179,10 @@ The ten ITEM.TBL processors remain semantically unnamed. They copy distinct sect
 5. **Safe hook:** formatter remains the narrowest model-path candidate, but key meaning, buffer contract, ABI, downstream path acceptance, and resource lifetime still need proof.
 
 No speculative hook was added. No Android runtime source was changed, and no workflow/build/test was run.
+
+
+## PC source correlation update
+
+Compared Android's existing outfit table builder and registry against PC framework commit `b15e9df1a49bc1ca835c5612e8bf1069f97519c7`. The 2,846-entry, 0x20-byte virtual table, reserved IDs, 27 built-in sets, 256 mod sets, character flag order, and special Akechi entry match the PC source. The native ITEM.TBL parser `0x710089FF30` has a seventh 0x20-stride section at globals `0x71022AB5B0` / `0x71022AB4F8`; PC's base outfit section is 9,152 bytes (286 records). This is a strong structural candidate, not proof until the Switch section count and consumers are confirmed. See [COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md](COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md).
+
+The PC runtime hook replaces the outfit section during ITEM.TBL parsing. The native parser is therefore the relevant table-injection candidate. The native model formatter `0x7100E22B30` is not a direct semantic match for PC LoadAsset. Equipped item GET/SET/save-load, item-name/count consumers, and the CRI backend remain open. No speculative hook or runtime source change was made.
