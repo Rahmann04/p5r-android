@@ -37,6 +37,8 @@ int main() {
     const auto mod_model = first->resolve_model(0x711E);
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
+    assert(resolve_model(0x711E));
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
 
     // Rebuilding publishes a new registry but must not invalidate readers
     // that still hold the previous snapshot.
@@ -47,9 +49,7 @@ int main() {
     assert(!second->find(0x711E));
     assert(!resolve_model(0x711E));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
-    assert(first->resolve_model(0x711E));
-    assert(resolve_model(0x711E));
-    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(first->resolve_model(0x711E)); // Retained snapshot remains valid after publication.
     fs::remove_all(base, ec);
     return 0;
 }
