@@ -51,6 +51,7 @@ std::string utf8_name(const fs::path& path) {
 
 void scan_character(const fs::path& character_root, const fs::path& costume_root,
                     const std::string& owner, Character character, ModScanResult& result) {
+    std::vector<ModEntry> discovered;
     std::error_code ec;
     fs::directory_iterator it(character_root, ec), end;
     if (ec) {
@@ -74,9 +75,7 @@ void scan_character(const fs::path& character_root, const fs::path& costume_root
             candidate.display_name = path.stem().string();
             candidate.costume_root = costume_root;
             candidate.model_file = path;
-            const fs::path bind = character_root / path.stem() / "bind";
-            if (safe_directory(bind)) candidate.bind_root = bind;
-            result.entries.push_back(std::move(candidate));
+            discovered.push_back(std::move(candidate));
             continue;
         }
 
@@ -93,8 +92,15 @@ void scan_character(const fs::path& character_root, const fs::path& costume_root
         candidate.model_file = model;
         const fs::path bind = path / "bind";
         if (safe_directory(bind)) candidate.bind_root = bind;
-        result.entries.push_back(std::move(candidate));
+        discovered.push_back(std::move(candidate));
     }
+
+    std::sort(discovered.begin(), discovered.end(), [](const ModEntry& a, const ModEntry& b) {
+        return a.model_file.generic_string() < b.model_file.generic_string();
+    });
+    result.entries.insert(result.entries.end(),
+                          std::make_move_iterator(discovered.begin()),
+                          std::make_move_iterator(discovered.end()));
 }
 
 } // namespace
@@ -131,16 +137,7 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>& roots) {
         }
     }
 
-    // Stable order is important: the caller can apply the PC factory's first-free-slot
-    // allocation deterministically, with later roots representing higher mod priority.
-    std::stable_sort(result.entries.begin(), result.entries.end(),
-        [](const ModEntry& a, const ModEntry& b) {
-            if (a.owner_mod != b.owner_mod) return a.owner_mod < b.owner_mod;
-            if (a.character != b.character)
-                return static_cast<uint8_t>(a.character) < static_cast<uint8_t>(b.character);
-            return a.model_file.generic_string() < b.model_file.generic_string();
-        });
-    return result;
+    // Preserve root order exactly: hle_fs.cpp supplies low priority first.\n    return result;
 }
 
 } // namespace nx::p5r::costumes
