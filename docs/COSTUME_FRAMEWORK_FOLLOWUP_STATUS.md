@@ -186,3 +186,19 @@ No speculative hook was added. No Android runtime source was changed, and no wor
 Compared Android's existing outfit table builder and registry against PC framework commit `b15e9df1a49bc1ca835c5612e8bf1069f97519c7`. The 2,846-entry, 0x20-byte virtual table, reserved IDs, 27 built-in sets, 256 mod sets, character flag order, and special Akechi entry match the PC source. The native ITEM.TBL parser `0x710089FF30` has a seventh 0x20-stride section at globals `0x71022AB5B0` / `0x71022AB4F8`; PC's base outfit section is 9,152 bytes (286 records). This is a strong structural candidate, not proof until the Switch section count and consumers are confirmed. See [COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md](COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md).
 
 The PC runtime hook replaces the outfit section during ITEM.TBL parsing. The native parser is therefore the relevant table-injection candidate. The native model formatter `0x7100E22B30` is not a direct semantic match for PC LoadAsset. Equipped item GET/SET/save-load, item-name/count consumers, and the CRI backend remain open. No speculative hook or runtime source change was made.
+
+
+## Implementation continuation — selected profile asset routing
+
+The earlier global-only HLE callback has been extended on `development`:
+
+- `c2b1bfc58010a3164d5b95721df68c416fe5ca20`: declares the combined runtime resolver.
+- `24873b1a4e270a790487dd0caec3eba812904c3f`: resolves global binds first, then the currently selected character asset profiles.
+- `b60b3ba25a9a44e9180b91e77690fcf4b7bd9831`: connects the combined resolver to the read-only RomFS HLE callback.
+- `f5371df37b0268abfcd26cf1c02c2818809733dc`: adds runtime test coverage for profile routing, global-bind precedence, and ambiguous profile-path collisions.
+
+Profile routing is conservative: if two selected character profiles claim the same virtual path but point to different host files, it returns no replacement and preserves the game's original asset. The existing Mod Manager profile selectors and `P5R_COSTUME_ASSETS_<CHARACTER>` config keys already provide the persistent selection UI.
+
+This still does not implement PC CRI `AddBind`: the callback is consulted only for read-only paths that reach HLE `nn::fs::OpenFile`. The native CRI resource wrappers have not been proven to reach that function. Per-costume bind selection also still lacks a verified live equipped-item ID.
+
+No build, test execution, workflow dispatch, or in-game validation was performed. The new test source is committed but unexecuted.
