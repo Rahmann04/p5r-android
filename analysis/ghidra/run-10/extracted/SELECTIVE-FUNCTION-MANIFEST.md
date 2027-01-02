@@ -30,6 +30,13 @@ The 18 decompilations in `costume-target-functions.txt` are the current seed set
 
 Exact decompilations are stored in `character-asset-consumers.txt`.
 
+### Expanded event and battle-GUI consumers
+- `0x71005B698C` — battle GUI resource setup; requests multiple `battle/gui/*` assets through `0x8A7EF0`.
+- `0x710064EE30` — dynamic battle-event BCD path consumer; calls `0x8A7990` after path preparation.
+- `0x71006EE8F0` — Hold Up/event BCD and EPL resource setup through `0x8A7EF0`.
+
+Exact decompilations are stored in `event-gui-asset-consumers.txt`. These examples confirm the shared resource path family is used beyond character GAP files, but they do not prove AddBind or costume-specific priority semantics.
+
 ## Deliberately not treated as proven
 - `0x710089BF90` is marked `(no function)` in the xref export. It is not an ITEM.TBL loader hook.
 - `0x71008A7990` and `0x71008A79C0` are referenced as wrappers, but their bodies are not present in this curated 18-function set.
