@@ -29,6 +29,11 @@ int main() {
     assert(registry.find(0x7036)->enabled == false); // Akechi: summer clothes are disabled.
     assert(registry.find(0x70E1)->enabled == false); // Sumire: Starlight Outfit is disabled.
     assert(registry.find(*first)->name == "Neon Suit");
+    CostumeConfig overlay; overlay.has_name=true; overlay.name="Configured Suit"; overlay.is_default=true;
+    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", {}, true));
+    assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
+    assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", {}, false));
+    assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
 
     // Slot allocation is per character and does not collide across character entries.
     auto ryuji = registry.register_mod_costume(Character::Ryuji, "Street Gear", "PackA",

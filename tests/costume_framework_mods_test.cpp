@@ -20,11 +20,11 @@ int main(){
  bool new_joker=false,ann_override=false,high_joker=false;
  for(const auto&e:result.entries){
   if(e.owner_mod=="LowPack"&&e.character==Character::Joker&&e.kind==ModEntryKind::NewOutfit&&e.display_name=="Blue Suit"){
-   new_joker=true;assert(!e.config_file.empty()&&!e.description_file.empty()&&!e.bind_root.empty());
+   new_joker=true;assert(e.config_valid);assert(!e.config_file.empty()&&!e.description_file.empty()&&!e.bind_root.empty());
    assert(e.config.has_name&&e.config.name=="Neon # Joker"&&e.config.is_default&&e.config.character_assets==2);
   }
   if(e.owner_mod=="LowPack"&&e.character==Character::Ann&&e.kind==ModEntryKind::ExistingOutfitReplacement){
-   ann_override=true;assert(e.model_file.empty()&&!e.config_file.empty()&&!e.config.is_default&&e.config.character_assets==0);
+   ann_override=true;assert(!e.config_valid);assert(e.model_file.empty()&&!e.config_file.empty()&&!e.config.is_default&&e.config.character_assets==0);
   }
   if(e.owner_mod=="HighPack"&&e.character==Character::Joker&&e.display_name=="Gold Suit")high_joker=true;
  }

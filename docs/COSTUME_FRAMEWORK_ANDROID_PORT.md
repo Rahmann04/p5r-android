@@ -241,3 +241,25 @@ The current `hle_fs.cpp` keeps `g_mod_roots` private inside its anonymous namesp
 - Switch ITEM.TBL virtual section: not implemented pending Switch layout proof.
 - Outfit equipment/menu/save-load and asset hooks: not implemented pending Ghidra mapping and ARM64 ABI proof.
 - No build or workflow was triggered by these commits.
+
+
+## Stage 4 implementation committed: runtime registry and metadata parity
+
+The development branch exposes the persistent runtime registry through runtime_registry(). The runtime header now includes the core registry declaration directly, fixing a standalone-header type declaration issue.
+
+A correctness pass aligned the native registry with the PC factory:
+- Morgana's set-10 built-in name is the specific Trish Costume v1, not the generic St. Hermelin High.
+- Existing costume configuration is replaced only when a valid config.yaml exists. Missing or invalid config no longer erases a configuration previously supplied by a lower-priority mod.
+- Config parsing stages values and applies them only after the supported config parses successfully.
+- Regression assertions cover the Morgana name and config overlay preservation.
+
+These changes improve metadata correctness but do not make loose-file CRI binds or outfit hooks functional.
+
+## Latest progress snapshot
+
+- Native registry/catalog: implemented; unit tests authored, not executed.
+- Mod source discovery and metadata parser: implemented; unit tests authored, not executed.
+- Runtime registry access and config overlay semantics: implemented; tests extended, not executed.
+- CRI loose-file binding: not implemented. The PC AddBind callback maps files under R2\\<relative path>; Android's current main+0x8A92E0 hook only appends CPK archives. These are distinct paths.
+- ITEM.TBL virtual section and menu/equipment/save-load hooks: not implemented pending verified Switch layout and ARM64 function/ABI mapping.
+- Android build and in-game verification: not performed.
