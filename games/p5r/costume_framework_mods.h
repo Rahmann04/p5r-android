@@ -13,6 +13,8 @@ struct ModEntry{
  std::filesystem::path costume_root,model_file,config_file,description_file,bind_root;
  CostumeConfig config;bool config_valid=false;
  std::map<std::string,std::filesystem::path> assets;
+ // Files below the PC framework's per-costume bind/ directory, keyed by CRI-relative path.
+ std::map<std::string,std::filesystem::path> bind_assets;
 };
 struct ModScanResult{std::vector<ModSource> sources;std::vector<ModEntry> entries;std::vector<std::string>warnings;};
 ModScanResult discover_mod_entries(const std::vector<std::filesystem::path>& roots);

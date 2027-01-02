@@ -15,10 +15,12 @@ constexpr std::array<CharacterFolder,10> kCharacters{{
  {"Joker",Character::Joker},{"Ryuji",Character::Ryuji},{"Morgana",Character::Morgana},{"Ann",Character::Ann},{"Yusuke",Character::Yusuke},
  {"Makoto",Character::Makoto},{"Haru",Character::Haru},{"Futaba",Character::Futaba},{"Akechi",Character::Akechi},{"Sumire",Character::Sumire}
 }};
-constexpr std::array<const char*,13> kNamedAssets{{
+// Keep this list aligned with CostumeFactory::AddCostumeFiles in the PC framework.
+// These are discovered as optional per-costume payloads; runtime consumers are added separately.
+constexpr std::array<const char*,15> kNamedAssets{{
  "aoa_goodbye.bcd","futaba_skill.bcd","futaba_goodbye_1.bcd","futaba_goodbye_2.bcd","futaba_goodbye_3.bcd",
  "battle_cutin.dds","aoa_portrait.dds","melee_weapon.gmd","melee_weapon_r.gmd","melee_weapon_l.gmd",
- "ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd"
+ "ranged_weapon.gmd","ranged_weapon_r.gmd","ranged_weapon_l.gmd","music.pme","battle.theme.pme"
 }};
 std::string trim(std::string s){
  auto ws=[](unsigned char c){return std::isspace(c)!=0;};
@@ -77,7 +79,21 @@ void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
  if(!directory(folder))return;const fs::path cfg=folder/"config.yaml",desc=folder/"description.msg";
  if(regular(cfg)){item.config_file=cfg;CostumeConfig parsed;item.config_valid=parse_config(cfg,parsed,result.warnings);if(item.config_valid)item.config=std::move(parsed);}
  if(regular(desc))item.description_file=desc;
- const fs::path bind=folder/"bind";if(directory(bind))item.bind_root=bind;
+ const fs::path bind=folder/"bind";
+ if(directory(bind)){
+  item.bind_root=bind;
+  std::error_code ec;
+  fs::recursive_directory_iterator it(bind,fs::directory_options::skip_permission_denied,ec),end;
+  if(ec)result.warnings.push_back("Cannot enumerate costume bind folder: "+bind.string());
+  for(;it!=end;it.increment(ec)){
+   if(ec){result.warnings.push_back("Costume bind enumeration stopped: "+bind.string());break;}
+   const fs::path file=it->path();
+   if(!regular(file))continue;
+   const std::string virtual_path=file.lexically_relative(bind).generic_string();
+   if(virtual_path.empty()||virtual_path=="."||virtual_path.starts_with("../"))continue;
+   item.bind_assets.insert_or_assign(virtual_path,file);
+  }
+ }
  for(const char*n:kNamedAssets){const fs::path p=folder/n;if(regular(p))item.assets.emplace(n,p);}
 }
 void scan_character(const fs::path&root,const fs::path&costumes,const std::string&owner,Character ch,ModScanResult&r){

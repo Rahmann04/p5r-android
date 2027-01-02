@@ -66,6 +66,9 @@ int main() {
     assert(registry.set_enabled(*preferred, false));
     assert(registry.resolve_equipped(Character::Joker, 0x7FFF) == *second);
 
+    // An active costume ID belonging to another character must not pass validation.
+    assert(registry.resolve_equipped(Character::Joker, *ryuji) == *second);
+
     // Capacity is 256 additional sets for each character.
     Registry full;
     for (uint16_t i = 0; i < Registry::kModOutfitSets; ++i) {
