@@ -90,7 +90,7 @@ void collect(ModEntry&item,const fs::path&folder,ModScanResult&result){
    const fs::path file=it->path();
    if(!regular(file))continue;
    const std::string virtual_path=file.lexically_relative(bind).generic_string();
-   if(virtual_path.empty()||virtual_path=="."||virtual_path.starts_with("../"))continue;
+   if(virtual_path.empty()||virtual_path=="."||virtual_path.starts_with("../")||virtual_path.starts_with("/"))continue;
    item.bind_assets.insert_or_assign(virtual_path,file);
   }
  }
@@ -114,7 +114,25 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
  ModScanResult r;
  for(const auto&root:roots){ModSource s;s.mod_root=root;s.owner_mod=root.parent_path().filename().string();
   s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.costumes_bind_root=s.costumes_root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root)||directory(s.costumes_bind_root);
-  if(!s.has_costumes&&!s.has_bind)continue;r.sources.push_back(s);if(!s.has_costumes)continue;
+  if(!s.has_costumes&&!s.has_bind)continue;
+  auto collect_global=[&](const fs::path& bind_root){
+   if(!directory(bind_root))return;
+   std::error_code bind_ec;
+   fs::recursive_directory_iterator bind_it(bind_root,fs::directory_options::skip_permission_denied,bind_ec),bind_end;
+   if(bind_ec){r.warnings.push_back("Cannot enumerate global bind folder: "+bind_root.string());return;}
+   for(;bind_it!=bind_end;bind_it.increment(bind_ec)){
+    if(bind_ec){r.warnings.push_back("Global bind enumeration stopped: "+bind_root.string());break;}
+    const fs::path file=bind_it->path();
+    if(!regular(file))continue;
+    const std::string relative=file.lexically_relative(bind_root).generic_string();
+    if(relative.empty()||relative=="."||relative.starts_with("../")||relative.starts_with("/"))continue;
+    s.global_bind_assets.insert_or_assign(relative,file);
+   }
+  };
+  collect_global(s.bind_root);
+  collect_global(s.costumes_bind_root);
+  r.sources.push_back(s);
+  if(!s.has_costumes)continue;
   std::error_code ec;fs::directory_iterator it(s.costumes_root,ec),end;
   if(ec){r.warnings.push_back("Cannot enumerate costumes directory: "+s.costumes_root.string());continue;}
   for(;it!=end;it.increment(ec)){if(ec){r.warnings.push_back("Directory enumeration stopped: "+s.costumes_root.string());break;}

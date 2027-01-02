@@ -35,7 +35,12 @@ int main() {
     assert(registry.find(*first)->model_bind_path=="Joker/Configured.gmd");
     assert(registry.find(*first)->model_file_path=="/mods/PackB/Configured.gmd");
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
-    assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", "", {}, false));
+    const std::map<std::string,std::string> binds{{"MODEL/test.bin","/mods/PackB/bind/MODEL/test.bin"}};
+    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", "", {}, true, binds));
+    assert(registry.find(*first)->bind_assets.at("MODEL/test.bin")=="/mods/PackB/bind/MODEL/test.bin");
+    registry.apply_global_bind_assets({{"MODEL/global.bin","/mods/PackA/bind/MODEL/global.bin"}});
+    assert(registry.global_bind_assets().at("MODEL/global.bin")=="/mods/PackA/bind/MODEL/global.bin");
+    assert(registry.apply_mod_metadata(*first,"PackC",CostumeConfig{},"","", "", "", {}, false, {}));
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
 
     // Slot allocation is per character and does not collide across character entries.

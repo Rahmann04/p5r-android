@@ -17,11 +17,16 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
     registry = Registry{};
     const ModScanResult scan = discover_mod_entries(roots);
     size_t costume_sources = 0, bind_sources = 0;
-    size_t registered_new = 0, applied_overrides = 0, unmatched_overrides = 0, failed = 0;
+    size_t registered_new = 0, applied_overrides = 0, unmatched_overrides = 0, failed = 0, global_bind_files = 0;
 
     for (const ModSource& source : scan.sources) {
         costume_sources += source.has_costumes ? 1 : 0;
         bind_sources += source.has_bind ? 1 : 0;
+        std::map<std::string,std::string> global_binds;
+        for (const auto& [virtual_path, host_path] : source.global_bind_assets)
+            global_binds.insert_or_assign(virtual_path, host_path.string());
+        global_bind_files += global_binds.size();
+        registry.apply_global_bind_assets(global_binds);
         nx::log("p5r costume framework: source=%s costumes=%s bind=%s",
                 source.owner_mod.c_str(), source.has_costumes ? "yes" : "no",
                 source.has_bind ? "yes" : "no");
@@ -37,13 +42,16 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         const std::string model_bind = entry.model_file.empty() ? std::string{} : entry.model_file.lexically_relative(entry.costume_root).generic_string();
         const std::string description = entry.description_file.empty() ? std::string{} : entry.description_file.string();
         const std::string bind = entry.bind_root.empty() ? std::string{} : entry.bind_root.string();
+        std::map<std::string,std::string> bind_assets;
+        for (const auto& [virtual_path, host_path] : entry.bind_assets)
+            bind_assets.emplace(virtual_path, host_path.string());
 
         if (entry.kind == ModEntryKind::NewOutfit) {
             if (model_file.empty() || model_bind.empty() || model_bind.starts_with("../")) { ++failed; continue; }
             const auto id = registry.register_mod_costume(entry.character, entry.display_name,
                                                            entry.owner_mod, model_bind, entry.config);
             if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                                     model_bind, model_file, description, bind, assets, entry.config_valid)) {
+                                                     model_bind, model_file, description, bind, assets, entry.config_valid, bind_assets)) {
                 ++failed;
                 continue;
             }
@@ -55,7 +63,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         if (!id) { ++unmatched_overrides; continue; }
         if (!registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
                                          model_bind, model_file, description, bind, assets,
-                                         entry.config_valid)) {
+                                         entry.config_valid, bind_assets)) {
             ++failed;
             continue;
         }
@@ -63,9 +71,9 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
     }
 
     nx::log("p5r costume framework: roots=%zu sources=%zu costume_sources=%zu bind_sources=%zu "
-            "registered_new=%zu applied_builtin_overrides=%zu unmatched_overrides=%zu failed=%zu",
+            "registered_new=%zu applied_builtin_overrides=%zu unmatched_overrides=%zu global_bind_files=%zu failed=%zu",
             roots.size(), scan.sources.size(), costume_sources, bind_sources,
-            registered_new, applied_overrides, unmatched_overrides, failed);
+            registered_new, applied_overrides, unmatched_overrides, global_bind_files, failed);
     for (const std::string& warning : scan.warnings)
         nx::log("p5r costume framework: %s", warning.c_str());
 }

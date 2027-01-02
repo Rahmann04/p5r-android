@@ -190,7 +190,8 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
                                     const std::string& model_file_path,
                                     const std::string& description_path, const std::string& bind_root,
                                     const std::map<std::string, std::string>& assets,
-                                    bool has_config) {
+                                    bool has_config,
+                                    const std::map<std::string, std::string>& bind_assets) {
     auto it = records_.find(id);
     if (it == records_.end())
         return false;
@@ -209,7 +210,14 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
         record.bind_root = bind_root;
     for (const auto& [name, path] : assets)
         record.assets.insert_or_assign(name, path);
+    for (const auto& [virtual_path, host_path] : bind_assets)
+        record.bind_assets.insert_or_assign(virtual_path, host_path);
     return true;
+}
+
+void Registry::apply_global_bind_assets(const std::map<std::string, std::string>& assets) {
+    for (const auto& [virtual_path, host_path] : assets)
+        global_bind_assets_.insert_or_assign(virtual_path, host_path);
 }
 
 bool Registry::set_enabled(uint16_t id, bool enabled) {

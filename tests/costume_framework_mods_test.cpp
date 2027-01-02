@@ -18,6 +18,10 @@ int main(){
  const auto result=discover_mod_entries({low,high});
  assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind);
  assert(result.sources[0].costumes_bind_root==low/"costumes/bind");
+ assert(result.sources[0].global_bind_assets.size()==1);
+ assert(result.sources[0].global_bind_assets.at("Content/global-costume.bin")==low/"costumes/bind/Content/global-costume.bin");
+ assert(result.sources[1].global_bind_assets.size()==1);
+ assert(result.sources[1].global_bind_assets.at("Content/global.bin")==high/"bind/Content/global.bin");
  assert(!result.sources[1].has_costumes&&result.sources[1].has_bind&&result.entries.size()==3);
  bool new_joker=false,ann_override=false,high_joker=false;
  for(const auto&e:result.entries){

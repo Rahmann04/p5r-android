@@ -18,6 +18,7 @@ struct CostumeRecord {
  std::string catalog_name;
  std::string owner_mod,model_bind_path,model_file_path,description_path,bind_root;
  std::map<std::string,std::string> assets;
+ std::map<std::string,std::string> bind_assets;
 };
 class Registry {
 public:
@@ -34,7 +35,8 @@ public:
                          const std::string& model_bind_path,const std::string& model_file_path,
                          const std::string& description_path,
                          const std::string& bind_root,const std::map<std::string,std::string>& assets,
-                         bool has_config);
+                         bool has_config,
+                         const std::map<std::string,std::string>& bind_assets);
  bool set_enabled(uint16_t,bool);
  void set_character_asset_profile(Character,uint8_t);
  const CostumeRecord* find(uint16_t) const;
@@ -44,9 +46,12 @@ public:
  bool is_active(uint16_t) const;
  uint16_t resolve_equipped(Character,uint16_t) const;
  std::vector<uint16_t> active_costumes(Character) const;
+ void apply_global_bind_assets(const std::map<std::string,std::string>&);
+ const std::map<std::string,std::string>& global_bind_assets() const { return global_bind_assets_; }
 private:
  static constexpr size_t index(Character c){return static_cast<size_t>(c)-1;}
  std::map<uint16_t,CostumeRecord> records_;
+ std::map<std::string,std::string> global_bind_assets_;
  std::array<uint8_t,kCharactersPerSet> character_asset_profiles_{};
  std::array<uint16_t,kCharactersPerSet> game_default_ids_{};
 };
