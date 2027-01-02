@@ -324,3 +324,11 @@ Dark Suit entry, instead of only the mod-ID range.
 These are source-level compatibility adapters. The game does not yet call the item-name/count
 adapters through independently identified native entry points, and the model formatter's
 16-bit field is still used as the equipped-item context. In-game validation is required.
+
+
+## EMT/GAP compatibility adapter
+
+Added the PC EmtGapHook rule as a native runtime adapter: Morgana's active mod
+costume resolves to EMT/GAP model slot 51; all other characters, built-in outfits,
+and inactive/invalid mod outfits preserve the original model ID. The adapter reads
+the same validated equipped-costume state used by the asset resolver.

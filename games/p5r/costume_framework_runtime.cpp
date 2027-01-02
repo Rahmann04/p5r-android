@@ -155,6 +155,23 @@ bool should_write_item_count(uint16_t item_id) {
     const auto snapshot = runtime_registry();
     return !snapshot || snapshot->should_write_item_count(item_id);
 }
+uint16_t observed_equipped_costume(Character character) {
+    const uint8_t raw = static_cast<uint8_t>(character);
+    if (raw < 1 || raw > Registry::kCharactersPerSet) return 0;
+    return observed_equipped_costumes()[raw - 1].load(std::memory_order_acquire);
+}
+
+int resolve_emt_gap_model_id(Character character, int original_model_id) {
+    if (character != Character::Morgana) return original_model_id;
+    const uint16_t equipped = observed_equipped_costume(character);
+    if (!Registry::is_mod_outfit_id(equipped)) return original_model_id;
+    const auto snapshot = runtime_registry();
+    if (!snapshot) return original_model_id;
+    const CostumeRecord* record = snapshot->find(equipped);
+    return record && record->character == character && snapshot->is_active(equipped)
+        ? 51 : original_model_id;
+}
+
 uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id) {
     const auto snapshot = runtime_registry();
     const uint8_t raw = static_cast<uint8_t>(character);

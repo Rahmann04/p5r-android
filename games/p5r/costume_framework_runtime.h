@@ -22,6 +22,9 @@ int resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_ite
 bool should_write_item_count(uint16_t item_id);
 // Normalize an equipped costume after a save load and publish it for subsequent asset requests.
 uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_item_id);
+uint16_t observed_equipped_costume(Character character);
+// PC EmtGapHook compatibility: Morgana mod outfits use the stable EMT/GAP model slot 51.
+int resolve_emt_gap_model_id(Character character, int original_model_id);
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
 // Resolve a character's current model after applying the PC-compatible invalid/disabled-ID fallback.
 std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id);
