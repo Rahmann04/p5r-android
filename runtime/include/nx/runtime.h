@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -138,6 +139,10 @@ void frame_origin_ns(uint64_t ns);
 // Called after LayeredFS roots are scanned and the HLE filesystem lock is released.
 using ModRootsCallback = std::function<void(const std::vector<std::filesystem::path>&)>;
 void set_mod_roots_callback(ModRootsCallback callback);
+// Resolves an optional loose-file replacement for a path relative to the game RomFS.
+// The callback runs from the HLE filesystem open path; return empty to preserve normal lookup.
+using ModFileResolver = std::function<std::optional<std::filesystem::path>(const std::string&)>;
+void set_mod_file_resolver(ModFileResolver resolver);
 
 // A file the game can open under a mount (e.g. "Content/Mods/X/a.lua" for Content:/Mods/X/a.lua), served from
 // memory; it takes precedence over a real file of the same path (hle_fs.cpp).

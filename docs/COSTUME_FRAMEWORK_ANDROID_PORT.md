@@ -440,3 +440,12 @@ The launcher Mod Manager exposes a per-character asset profile selector for Joke
 The runtime facade now exposes `resolve_global_bind_asset(virtual_path)` in addition to the per-costume `resolve_bind_asset(costume_id, virtual_path)` lookup. The per-costume lookup keeps local-first/global-fallback behavior; the global-only lookup exposes the final high-priority mapping without requiring callers to reach into registry internals. Both resolve against one retained immutable registry snapshot. Host-side runtime tests cover case-insensitive lookup, local-over-global precedence, global fallback, high-priority root replacement, and rejection of traversal paths.
 
 This remains a resolver API only. It does not register loose files with CRI or enable in-game costume redirection.
+
+
+## HLE RomFS loose-file replacement bridge
+
+The Android runtime now exposes a P5R-agnostic `ModFileResolver` callback for read-only paths relative to the game RomFS. The HLE `nn::fs::OpenFile` path consults this callback before generic LayeredFS roots and opens the returned host file directly. A miss or failed host open falls through to the existing file lookup unchanged.
+
+P5R registers this callback against `resolve_global_bind_asset`, so global Costume Framework `bind/` entries can replace matching RomFS virtual paths when the game's resource request is serviced through the HLE `nn::fs` implementation. This is a real integration point for global loose-file binds, but it does **not** establish that CRI resource wrappers `main+0x8A7990` / `main+0x8A79C0` route through HLE `nn::fs`. The callback is not proof of a CRI `AddBind` equivalent.
+
+Costume-local bind assets remain unresolved until the game’s active equipped costume can be obtained through a verified ARM64 contract. Model replacement, ITEM.TBL, equipment/save-load, and generated GUI/cut-in/BCD/music consumers remain separate blockers. Do not infer that these are activated by the global bind bridge.

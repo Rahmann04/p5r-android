@@ -742,6 +742,7 @@ bool image_rel(const std::string& guest, std::string& rel) {
 // Callers hold g_fs.
 std::vector<fs::path> g_mod_roots;  // low priority first
 ModRootsCallback g_mod_roots_callback;
+ModFileResolver g_mod_file_resolver;
 const nxi::GameImage::Entry kModDir{0, 0, true};
 bool g_cpk_hook_attempted = false;
 uint64_t g_original_cpk_bind = 0;
@@ -1263,6 +1264,23 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         return;
     }
     if (std::string rel; image_rel(guest, rel)) {  // the game image's RomFS: read only
+        // P5R-specific loose-file replacements are consulted before generic LayeredFS roots.
+        // This is intentionally limited to read-only RomFS opens; misses retain the normal lookup path.
+        if (mode == 1 && g_mod_file_resolver) {
+            const std::optional<fs::path> replacement = g_mod_file_resolver(rel);
+            if (replacement && fs::is_regular_file(*replacement, ec)) {
+                if (FILE* f = plat::fopen_utf8(utf8(*replacement), "rb")) {
+                    auto fp = std::make_shared<File>(f, guest);
+                    uint64_t h = g_next++;
+                    g_files[h] = std::move(fp);
+                    st<uint64_t>(c.x[0], h);
+                    note_open("OpenFile", guest, "ok (framework loose file)");
+                    if (trace_fs()) log("fs: OpenFile(%s) -> framework loose file", guest.c_str());
+                    c.x[0] = kOk;
+                    return;
+                }
+            }
+        }
         fs::path mod_path;
         if (g_multi_cpk_active.load(std::memory_order_acquire) && is_patch_cpk_rel(rel)) {
             const nxi::GameImage::Entry* original = game_image()->find(rel);
@@ -1637,6 +1655,11 @@ void DeleteDirectoryRecursively(CPU& c) {
 void set_mod_roots_callback(ModRootsCallback callback) {
     std::lock_guard lk(g_fs);
     g_mod_roots_callback = std::move(callback);
+}
+
+void set_mod_file_resolver(ModFileResolver resolver) {
+    std::lock_guard lk(g_fs);
+    g_mod_file_resolver = std::move(resolver);
 }
 
 NX_HLE("_ZN2nn2fs22QueryMountRomCacheSizeEPm", QueryMountRomCacheSize);

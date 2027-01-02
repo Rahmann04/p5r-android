@@ -707,6 +707,13 @@ void game::after_init() {
     set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
         p5r::costumes::initialize_from_mod_roots(roots);
     });
+    // Global Costume Framework bind assets can now replace matching RomFS loose-file opens
+    // handled by nn::fs. Costume-local bind assets still require a verified equipped-outfit hook.
+    set_mod_file_resolver([](const std::string& virtual_path) -> std::optional<std::filesystem::path> {
+        const auto host_path = p5r::costumes::resolve_global_bind_asset(virtual_path);
+        if (!host_path || host_path->empty()) return std::nullopt;
+        return std::filesystem::u8path(*host_path);
+    });
     game::renderer_start();
     // P5R never binds a storage image: colour images without STORAGE keep Adreno's framebuffer compression
     // (nvn_image.cpp). config.txt's NX_IMAGE_STORAGE=1 brings it back.
