@@ -6,7 +6,7 @@
 #include <vector>
 namespace nx::p5r::costumes {
 enum class ModEntryKind:uint8_t{NewOutfit,ExistingOutfitReplacement};
-struct ModSource{std::string owner_mod;std::filesystem::path mod_root,costumes_root,bind_root;bool has_costumes=false,has_bind=false;};
+struct ModSource{std::string owner_mod;std::filesystem::path mod_root,costumes_root,bind_root,costumes_bind_root;bool has_costumes=false,has_bind=false;};
 struct ModEntry{
  Character character=Character::Joker;ModEntryKind kind=ModEntryKind::NewOutfit;
  std::string owner_mod,display_name;

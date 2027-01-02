@@ -12,10 +12,12 @@ int main(){
  touch(low/"costumes/joker/Blue Suit/config.yaml","name: \"Neon # Joker\"\nis_default: true\ncharacter_assets: Slot_2\n");
  touch(low/"costumes/joker/Blue Suit/description.msg");
  touch(low/"costumes/joker/Blue Suit/bind/Content/sample.bin");
+ touch(low/"costumes/bind/Content/global-costume.bin");
  touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
  touch(high/"costumes/Joker/Gold Suit.gmd");touch(high/"costumes/Ryuji/Invalid.txt");touch(high/"bind/Content/global.bin");
  const auto result=discover_mod_entries({low,high});
- assert(result.sources.size()==2&&result.sources[0].has_costumes&&!result.sources[0].has_bind);
+ assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind);
+ assert(result.sources[0].costumes_bind_root==low/"costumes/bind");
  assert(!result.sources[1].has_costumes&&result.sources[1].has_bind&&result.entries.size()==3);
  bool new_joker=false,ann_override=false,high_joker=false;
  for(const auto&e:result.entries){

@@ -97,7 +97,7 @@ void scan_character(const fs::path&root,const fs::path&costumes,const std::strin
 ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
  ModScanResult r;
  for(const auto&root:roots){ModSource s;s.mod_root=root;s.owner_mod=root.parent_path().filename().string();
-  s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root);
+  s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.costumes_bind_root=s.costumes_root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root)||directory(s.costumes_bind_root);
   if(!s.has_costumes&&!s.has_bind)continue;r.sources.push_back(s);if(!s.has_costumes)continue;
   std::error_code ec;fs::directory_iterator it(s.costumes_root,ec),end;
   if(ec){r.warnings.push_back("Cannot enumerate costumes directory: "+s.costumes_root.string());continue;}
