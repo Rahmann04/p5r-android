@@ -1,6 +1,7 @@
 #include "costume_framework_core.h"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <string_view>
 #include <utility>
@@ -139,7 +140,8 @@ bool Registry::register_game_costume(Character character, uint16_t item_id, std:
     record.item_id = item_id;
     record.enabled = enabled;
     record.game_costume = true;
-    record.name = std::move(name);
+    record.name = name;
+    record.catalog_name = std::move(name);
     records_.insert_or_assign(item_id, std::move(record));
     return true;
 }
@@ -194,6 +196,18 @@ bool Registry::set_enabled(uint16_t id, bool enabled) {
 void Registry::set_character_asset_profile(Character character, uint8_t profile) {
     if (index(character) < kCharactersPerSet)
         character_asset_profiles_[index(character)] = profile;
+}
+
+std::optional<uint16_t> Registry::find_game_costume(Character character, const std::string& catalog_name) const {
+    auto normalize = [](std::string value) {
+        for (char& c : value) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return value;
+    };
+    const std::string wanted = normalize(catalog_name);
+    for (const auto& [id, record] : records_)
+        if (record.game_costume && record.character == character && normalize(record.catalog_name) == wanted)
+            return id;
+    return std::nullopt;
 }
 
 const CostumeRecord* Registry::find(uint16_t id) const {
