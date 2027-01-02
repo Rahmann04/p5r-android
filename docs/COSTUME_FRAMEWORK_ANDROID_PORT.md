@@ -449,3 +449,6 @@ The Android runtime now exposes a P5R-agnostic `ModFileResolver` callback for re
 P5R registers this callback against `resolve_global_bind_asset`, so global Costume Framework `bind/` entries can replace matching RomFS virtual paths when the game's resource request is serviced through the HLE `nn::fs` implementation. This is a real integration point for global loose-file binds, but it does **not** establish that CRI resource wrappers `main+0x8A7990` / `main+0x8A79C0` route through HLE `nn::fs`. The callback is not proof of a CRI `AddBind` equivalent.
 
 Costume-local bind assets remain unresolved until the game’s active equipped costume can be obtained through a verified ARM64 contract. Model replacement, ITEM.TBL, equipment/save-load, and generated GUI/cut-in/BCD/music consumers remain separate blockers. Do not infer that these are activated by the global bind bridge.
+
+
+The mod-root callback registration also immediately publishes the currently scanned roots after releasing the HLE filesystem lock. This handles both startup orders: registration before the first RomFS scan and registration after roots have already been scanned. Subsequent scans continue to publish updated roots.

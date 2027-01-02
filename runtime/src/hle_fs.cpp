@@ -1654,8 +1654,17 @@ void DeleteDirectoryRecursively(CPU& c) {
 }  // namespace
 
 void set_mod_roots_callback(ModRootsCallback callback) {
-    std::lock_guard lk(g_fs);
-    g_mod_roots_callback = std::move(callback);
+    std::vector<fs::path> roots;
+    ModRootsCallback installed;
+    {
+        std::lock_guard lk(g_fs);
+        g_mod_roots_callback = std::move(callback);
+        installed = g_mod_roots_callback;
+        roots = g_mod_roots;
+    }
+    // The game can register after the first RomFS mount. Publish the already-scanned
+    // roots immediately as well as forwarding all subsequent mount/scan updates.
+    if (installed) installed(roots);
 }
 
 void set_mod_file_resolver(ModFileResolver resolver) {
