@@ -54,7 +54,8 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         const auto id = registry.find_game_costume(entry.character, entry.display_name);
         if (!id) { ++unmatched_overrides; continue; }
         if (!registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                         model, description, bind, assets)) {
+                                         model_bind, model_file, description, bind, assets,
+                                         entry.config_valid)) {
             ++failed;
             continue;
         }
