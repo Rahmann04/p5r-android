@@ -55,6 +55,8 @@ int main() {
     assert(!resolve_model(0x711E));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     assert(first->resolve_model(0x711E));
+    // Restore the mod payload before verifying profile persistence across a rescan.
+    touch(model);
     // The chosen per-character profile remains active when the registry is rebuilt.
     initialize_from_mod_roots({root});
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
