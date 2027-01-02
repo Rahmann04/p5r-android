@@ -114,7 +114,7 @@ int main() {
     // Every publisher enforces the same PC-style valid equipped-ID invariant.
     publish_equipped_costume(Character::Joker, 0x7FFF);
     assert(observed_equipped_costume(Character::Joker) == 0x711E);
-    publish_equipped_costume(Character::Joker, 0x721E); // Wrong character's slot.
+    publish_equipped_costume(Character::Joker, 0x711F); // Ryuji's slot cannot become Joker's equipped costume.
     assert(observed_equipped_costume(Character::Joker) == 0x711E);
     assert(resolve_runtime_asset("CONTENT/shared.bin") == local_bind.string());
     // The explicit-character adapter follows PC AddBind ordering: a costume-local
