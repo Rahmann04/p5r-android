@@ -49,3 +49,24 @@ The existing registry and global HLE bridge are retained without behavior change
 ## Next gate
 
 Continue searching only existing, authorized source artifacts for the ITEM.TBL consumer body, its direct callers, equipment-ID access, and the resource API implementations/lifecycle. If those artifacts do not exist, preserve the current safety boundary rather than inventing hooks.
+
+
+## Targeted decompilation scope (2027-01-02)
+
+The next reverse-engineering pass is intentionally narrowed to the ITEM.TBL parser rather than whole-binary extraction:
+
+1. First target: `FUN_710089FF30` (3,500 bytes), reached from the already-extracted ITEM.TBL loader when mask bit 8 is set.
+2. Then only its relevant direct callers/callees and data references for section-size/pointer arithmetic and equipped-item IDs.
+3. Then the five table-loader wrappers needed to establish request, readiness, buffer, and cleanup semantics: `0x7100FC5190`, `0x7100FC5330`, `0x7100FC5340`, `0x7100FC5090`, and `0x7100FC5360`.
+4. Equipment getter/setter and save/load functions are to be identified from proven field flow, not guessed by function names.
+5. CRI asset wrappers are deferred to a separate phase; they are not needed to inspect ITEM.TBL parsing.
+
+The complete function-by-function scope and extraction rules are recorded on the `analysis` branch at `analysis/ghidra/run-10/extracted/TARGETED-DECOMPILATION-SCOPE.md`.
+
+### Execution blocker
+
+The current `analysis` and `development` branches contain no source NSO/`main` executable or Ghidra project. The current GitHub connection can inspect and commit source files but cannot run Ghidra. The previously recorded executable is outside the two allowed branches, so it has not been used for this pass.
+
+Actual decompilation is therefore not yet performed. To proceed without using another branch, the approximately 18.5 MB NSO/`main` executable or a Ghidra project containing it must be added to `analysis` or attached in the conversation. The 15 GB `all_useu.cpk` is not required. No source hook or ITEM.TBL mutation has been added without the parser body.
+
+No build, test, workflow, or Ghidra run was performed.
