@@ -21,6 +21,7 @@
 #include "platform.h"
 #include "p5r_achievements.h"
 #include "costume_framework_runtime.h"
+#include "costume_framework_table.h"
 
 namespace nx {
 
@@ -88,6 +89,8 @@ void fputs_logged(CPU& c) {
 // NX_P5R_TRACE_INTERVAL=1: the setter's calls are logged.
 uint64_t g_interval_setter = 0;  // the original setter (call(c, it))
 uint64_t g_main_base = 0;
+uint64_t g_itemtbl_parser = 0;  // main+0x89ff30, ITEM.TBL parser trampoline
+std::atomic<uint8_t> g_virtual_outfits_state{0};  // 0=not started, 1=installing, 2=installed
 constexpr double kTicks = 19.2e6;  // the system tick the engine times its frames with
 
 int target_fps() {
@@ -381,6 +384,77 @@ struct MeshBoundsSlot {
     bool structural = false;
     uint8_t static_streak = 0;
 };
+
+// ITEM.TBL segment 6 is the outfit list (286 original 32-byte records on P5R 1.0.0).
+// Replace the parsed runtime array only after the native parser has completed, so the game heap
+// owns the new array and the table is already in the engine's in-memory byte order.
+void itemtbl_parser_hook(CPU& c) {
+    call(c, g_itemtbl_parser);
+    if (!g_main_base || !g_itemtbl_parser) return;
+
+    uint8_t expected = 0;
+    if (!g_virtual_outfits_state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+        return;
+
+    constexpr uint64_t kOutfitCountGlobal = 0x22ab4f8;
+    constexpr uint64_t kOutfitDataGlobal = 0x22ab5b0;
+    constexpr uint64_t kGameHeapAlloc = 0xfc5f40;
+    const uint64_t original_count = ld<uint64_t>(g_main_base + kOutfitCountGlobal);
+    const uint64_t original_data = ld<uint64_t>(g_main_base + kOutfitDataGlobal);
+    if (original_count != 286 || !original_data) {
+        g_virtual_outfits_state.store(0, std::memory_order_release);
+        return;
+    }
+
+    const auto entries = p5r::costumes::build_virtual_outfit_entries();
+    if (entries.size() != p5r::costumes::kVirtualOutfitEntryCount ||
+        entries.size() != 2846 || sizeof(p5r::costumes::VirtualOutfitEntry) != 0x20) {
+        log("p5r costume framework: virtual outfit table rejected (unexpected builder layout)");
+        g_virtual_outfits_state.store(0, std::memory_order_release);
+        return;
+    }
+
+    const uint64_t bytes = entries.size() * sizeof(p5r::costumes::VirtualOutfitEntry);
+    CPU allocator = c;
+    allocator.x[0] = bytes;
+    call(allocator, g_main_base + kGameHeapAlloc);
+    const uint64_t replacement = allocator.x[0];
+    if (!replacement) {
+        log("p5r costume framework: game heap allocation failed for virtual outfit table (%llu bytes)",
+            static_cast<unsigned long long>(bytes));
+        g_virtual_outfits_state.store(0, std::memory_order_release);
+        return;
+    }
+
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const auto& e = entries[i];
+        const uint64_t dst = replacement + i * sizeof(p5r::costumes::VirtualOutfitEntry);
+        st<uint32_t>(dst + 0, e.icon);
+        st<uint16_t>(dst + 4, e.unknown0);
+        st<uint16_t>(dst + 6, e.unknown1);
+        st<uint16_t>(dst + 8, e.unknown2);
+        st<uint16_t>(dst + 10, e.equippable_flags);
+        st<uint16_t>(dst + 12, e.unknown3);
+        st<uint16_t>(dst + 14, e.unknown4);
+        st<uint16_t>(dst + 16, e.unknown5);
+        st<uint16_t>(dst + 18, e.unknown6);
+        st<uint16_t>(dst + 20, e.unknown7);
+        st<uint16_t>(dst + 22, e.unknown8);
+        st<uint16_t>(dst + 24, e.unknown9);
+        st<uint16_t>(dst + 26, e.unknown10);
+        st<uint16_t>(dst + 28, e.unknown11);
+        st<uint16_t>(dst + 30, e.unknown12);
+    }
+
+    // Keep the original 286-record allocation alive: its release site is not yet mapped.
+    // The replacement uses the same game heap allocator and is published atomically as pointer+count.
+    st<uint64_t>(g_main_base + kOutfitDataGlobal, replacement);
+    st<uint64_t>(g_main_base + kOutfitCountGlobal, entries.size());
+    g_virtual_outfits_state.store(2, std::memory_order_release);
+    log("p5r costume framework: ITEM.TBL outfit table expanded %llu -> %zu records (%llu bytes)",
+        static_cast<unsigned long long>(original_count), entries.size(),
+        static_cast<unsigned long long>(bytes));
+}
 
 void interval_setter_hook(CPU& c) {
     scan_tasks();
@@ -744,6 +818,9 @@ void game::after_init() {
     if (m && (g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook))) {
         g_main_base = m->base;
         p5r_ach::init(m->base, m->info ? m->info->text_size : 0x13187f0u);
+        g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
+        if (!g_itemtbl_parser)
+            log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
         const char* dc = std::getenv("NX_P5R_DIST_CULL");
         if ((std::getenv("NX_P5R_CULL_CHECK") || (dc && dc[0] == '1')) &&
             !(g_cull_job = hook_function(m->base + 0xab0f50, cull_job_hook)))
