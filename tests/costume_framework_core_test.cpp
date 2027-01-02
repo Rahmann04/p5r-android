@@ -34,6 +34,11 @@ int main() {
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"Joker/Configured.gmd","/mods/PackB/Configured.gmd","", "", {}, true, {}));
     assert(registry.find(*first)->model_bind_path=="Joker/Configured.gmd");
     assert(registry.find(*first)->model_file_path=="/mods/PackB/Configured.gmd");
+    const auto resolved_model = registry.resolve_model(*first);
+    assert(resolved_model);
+    assert(resolved_model->virtual_path=="Joker/Configured.gmd");
+    assert(resolved_model->host_path=="/mods/PackB/Configured.gmd");
+    assert(!registry.resolve_model(0x7010)); // Built-in outfits have no mod-host model mapping.
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
     const std::map<std::string,std::string> binds{{"MODEL/test.bin","/mods/PackB/bind/MODEL/test.bin"}};
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "", "", {}, true, binds));

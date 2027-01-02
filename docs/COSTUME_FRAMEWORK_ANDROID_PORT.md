@@ -360,3 +360,10 @@ The builder is currently isolated and unit-tested; it is **not yet installed int
 The registry now exposes a single lookup for a CRI-relative bind destination. It first checks the selected costume's own bind manifest, then falls back to the global bind manifest. This uses the existing mod-root scan and registry rather than introducing a second mod discovery or staging system. The lookup is deterministic and returns the host file path for the future native resource-request adapter.
 
 This is still a registry-level resolver, not a CRI hook. No file redirection is activated in the game until a verified native resource request path can call it. Existing LayeredFS and `add_virtual_file` are not assumed to be equivalent to CRI's `ICriFsRedirectorApi.AddBind`; they serve the guest filesystem and do not prove interception of CRI's internal binder.
+
+
+## Native model mapping contract — 2027-01-02
+
+The registry now exposes `resolve_model(item_id)`, returning the pair already retained for a costume: the CRI-relative virtual GMD path and its Android host-file path. It returns no mapping for built-in outfits or records that do not have both paths. This keeps the two path domains explicit for a future verified resource-request adapter and prevents callers from accidentally treating an Android filesystem path as a CRI path.
+
+This API is not itself a CRI bind, GMD hook, or equipment hook. The PC framework's `CostumeFactory.AddGmdFile` passes this pair to `ICriFsRedirectorApi.AddBind`; the Android fork still needs a proven ARM64 resource interception point and binder lifetime/priority behavior before this mapping can affect game loads. The API and unit assertions have been added, but tests have not been compiled or executed.

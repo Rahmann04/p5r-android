@@ -220,6 +220,13 @@ void Registry::apply_global_bind_assets(const std::map<std::string, std::string>
         global_bind_assets_.insert_or_assign(virtual_path, host_path);
 }
 
+std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id) const {
+    const CostumeRecord* costume = find(costume_id);
+    if (!costume || costume->model_bind_path.empty() || costume->model_file_path.empty())
+        return std::nullopt;
+    return ResolvedCostumeModel{costume->model_bind_path, costume->model_file_path};
+}
+
 std::optional<std::string> Registry::resolve_bind_asset(uint16_t costume_id,
                                                        const std::string& virtual_path) const {
     if (const CostumeRecord* costume = find(costume_id)) {

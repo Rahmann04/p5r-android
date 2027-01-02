@@ -8,6 +8,10 @@
 namespace nx::p5r::costumes {
 enum class Character : uint8_t { Joker=1,Ryuji,Morgana,Ann,Yusuke,Makoto,Haru,Futaba,Akechi,Sumire };
 struct CostumeConfig { std::string name; bool has_name=false; bool is_default=false; uint8_t character_assets=0; };
+struct ResolvedCostumeModel {
+ std::string virtual_path;
+ std::string host_path;
+};
 struct CostumeRecord {
  Character character=Character::Joker;
  uint16_t item_id=0;
@@ -48,6 +52,8 @@ public:
  std::vector<uint16_t> active_costumes(Character) const;
  void apply_global_bind_assets(const std::map<std::string,std::string>&);
  const std::map<std::string,std::string>& global_bind_assets() const { return global_bind_assets_; }
+ // Returns both sides of the PC AddBind mapping; no CRI redirection is performed here.
+ std::optional<ResolvedCostumeModel> resolve_model(uint16_t costume_id) const;
  // Resolve a CRI-relative bind destination; costume-local payloads override global binds.
  std::optional<std::string> resolve_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;
 private:
