@@ -227,7 +227,8 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
                                     const std::string& description_path, const std::string& bind_root,
                                     const std::map<std::string, std::string>& assets,
                                     bool has_config,
-                                    const std::map<std::string, std::string>& bind_assets) {
+                                    const std::map<std::string, std::string>& bind_assets,
+                                    const std::map<std::string, std::string>& asset_bind_paths) {
     auto it = records_.find(id);
     if (it == records_.end())
         return false;
@@ -247,6 +248,11 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
     for (const auto& [name, path] : assets) {
         const std::string key = canonical_asset_key(name);
         if (!key.empty()) record.assets.insert_or_assign(key, path);
+    }
+    for (const auto& [name, virtual_path] : asset_bind_paths) {
+        const std::string key = canonical_asset_key(name);
+        const std::string safe_path = canonical_bind_path(virtual_path);
+        if (!key.empty() && !safe_path.empty()) record.asset_bind_paths.insert_or_assign(key, virtual_path);
     }
     for (const auto& [virtual_path, host_path] : bind_assets) {
         const std::string key = canonical_bind_path(virtual_path);
@@ -319,6 +325,35 @@ std::optional<std::string> Registry::resolve_asset(uint16_t costume_id,
     const std::string key = canonical_asset_key(asset_name);
     const auto asset = costume->assets.find(key);
     return asset == costume->assets.end() ? std::nullopt : std::optional<std::string>(asset->second);
+}
+
+std::optional<ResolvedCostumeAsset> Registry::resolve_asset_binding(
+    uint16_t costume_id, const std::string& asset_name) const {
+    const CostumeRecord* costume = find(costume_id);
+    if (!costume || asset_name.empty() || !is_active(costume_id)) return std::nullopt;
+    const std::string key = canonical_asset_key(asset_name);
+    const auto asset = costume->assets.find(key);
+    if (asset == costume->assets.end()) return std::nullopt;
+    const auto bind = costume->asset_bind_paths.find(key);
+    if (bind == costume->asset_bind_paths.end()) return std::nullopt;
+    return ResolvedCostumeAsset{costume->character, costume_id, bind->second, asset->second};
+}
+
+std::optional<ResolvedCostumeAsset> Registry::resolve_asset_file(const std::string& virtual_path) const {
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
+    std::optional<ResolvedCostumeAsset> match;
+    for (const auto& [id, costume] : records_) {
+        if (!is_active(id)) continue;
+        for (const auto& [asset_name, bind_path] : costume.asset_bind_paths) {
+            if (canonical_bind_path(bind_path) != key) continue;
+            const auto host = costume.assets.find(asset_name);
+            if (host == costume.assets.end()) continue;
+            if (match && (match->item_id != id || match->host_path != host->second)) return std::nullopt;
+            match = ResolvedCostumeAsset{costume.character, id, bind_path, host->second};
+        }
+    }
+    return match;
 }
 
 std::optional<std::string> Registry::resolve_description(uint16_t costume_id) const {

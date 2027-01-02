@@ -16,6 +16,9 @@ uint8_t selected_character_asset_profile(Character character);
 
 // Stable read-only runtime facade. Each call resolves against one retained immutable snapshot.
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id);
+// Native LoadAsset key parity: PC GetCostumeModelId maps an outfit set to set+150.
+// The Switch formatter supplies the character and this model ID separately.
+uint16_t resolve_costume_item_from_model_request(Character character, uint32_t model_id);
 // PC presentation/inventory adapters. Null item name means preserve the game's NAME.TBL result.
 std::optional<std::string> resolve_item_name(uint16_t item_id);
 int resolve_item_count(uint16_t item_id, int original_count, bool unlock_all_items=false);
@@ -28,6 +31,8 @@ uint16_t observed_equipped_costume(Character character);
 int resolve_emt_gap_model_id(Character character, int original_model_id);
 // PC EquippedItemHook GAP compatibility: maps large mod IDs into rotating safe sets 28-31.
 uint16_t resolve_gap_outfit_item_id(Character character, uint16_t current_item_id);
+ // Combined PC EquippedItemHook + EmtGapHook result for native GAP/EMT path builders.
+ int resolve_gap_model_id(Character character, int original_model_id);
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
 // Resolve a character's current model after applying the PC-compatible invalid/disabled-ID fallback.
 std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id);
@@ -35,6 +40,9 @@ std::optional<std::string> resolve_asset(uint16_t item_id, const std::string& as
 // Resolve an optional costume payload using the same equipped-ID fallback as the PC framework.
 std::optional<std::string> resolve_equipped_asset(Character character, uint16_t equipped_item_id,
                                                    const std::string& asset_name);
+std::optional<ResolvedCostumeAsset> resolve_equipped_asset_binding(Character character,
+                                                                    uint16_t equipped_item_id,
+                                                                    const std::string& asset_name);
 std::optional<std::string> resolve_description(uint16_t item_id);
 std::optional<std::string> resolve_bind_asset(uint16_t item_id, const std::string& virtual_path);
 std::optional<std::string> resolve_global_bind_asset(const std::string& virtual_path);

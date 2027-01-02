@@ -75,8 +75,13 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
     // Applying entries in scan order preserves that precedence for shared assets.
     for (const ModEntry& entry : scan.entries) {
         std::map<std::string, std::string> assets;
-        for (const auto& [name, path] : entry.assets)
+        std::map<std::string, std::string> asset_bind_paths;
+        for (const auto& [name, path] : entry.assets) {
             assets.emplace(name, path.string());
+            const std::string virtual_path = path.lexically_relative(entry.costume_root).generic_string();
+            if (!virtual_path.empty() && !virtual_path.starts_with("../"))
+                asset_bind_paths.emplace(name, virtual_path);
+        }
         const std::string model_file = entry.model_file.empty() ? std::string{} : entry.model_file.string();
         const std::string model_bind = entry.model_file.empty() ? std::string{} : entry.model_file.lexically_relative(entry.costume_root).generic_string();
         const std::string description = entry.description_file.empty() ? std::string{} : entry.description_file.string();
@@ -90,7 +95,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             const auto id = registry.register_mod_costume(entry.character, entry.display_name,
                                                            entry.owner_mod, model_bind, entry.config);
             if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                                     model_bind, model_file, description, bind, assets, entry.config_valid, bind_assets)) {
+                                                     model_bind, model_file, description, bind, assets, entry.config_valid, bind_assets, asset_bind_paths)) {
                 ++failed;
                 continue;
             }
@@ -102,7 +107,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         if (!id) { ++unmatched_overrides; continue; }
         if (!registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
                                          model_bind, model_file, description, bind, assets,
-                                         entry.config_valid, bind_assets)) {
+                                         entry.config_valid, bind_assets, asset_bind_paths)) {
             ++failed;
             continue;
         }
@@ -215,6 +220,20 @@ uint16_t resolve_gap_outfit_item_id(Character character, uint16_t current_item_i
     return state.mapped_id;
 }
 
+int resolve_gap_model_id(Character character, int original_model_id) {
+    const uint8_t raw = static_cast<uint8_t>(character);
+    if (raw < 1 || raw > Registry::kCharactersPerSet) return original_model_id;
+    const uint16_t equipped = observed_equipped_costume(character);
+    if (!Registry::is_mod_outfit_id(equipped)) return original_model_id;
+    if (character == Character::Morgana)
+        return resolve_emt_gap_model_id(character, original_model_id);
+    const uint16_t synthetic_item = resolve_gap_outfit_item_id(character, equipped);
+    if (synthetic_item < Registry::kFirstRegularOutfit) return original_model_id;
+    const uint16_t synthetic_set = static_cast<uint16_t>(
+        (synthetic_item - Registry::kFirstRegularOutfit) / Registry::kCharactersPerSet);
+    return static_cast<int>(synthetic_set) + 150;
+}
+
 int resolve_emt_gap_model_id(Character character, int original_model_id) {
     if (character != Character::Morgana) return original_model_id;
     const uint16_t equipped = observed_equipped_costume(character);
@@ -242,6 +261,20 @@ uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id) {
     const auto snapshot = runtime_registry();
     return snapshot ? snapshot->resolve_equipped(character, requested_item_id) : requested_item_id;
+}
+
+uint16_t resolve_costume_item_from_model_request(Character character, uint32_t model_id) {
+    const uint8_t raw_character = static_cast<uint8_t>(character);
+    if (raw_character < 1 || raw_character > Registry::kCharactersPerSet ||
+        model_id < 150 || model_id >= 150 + Registry::kGameOutfitSets + Registry::kModOutfitSets)
+        return 0;
+    const auto snapshot = runtime_registry();
+    if (!snapshot) return 0;
+    const uint16_t set = static_cast<uint16_t>(model_id - 150);
+    const uint16_t requested = Registry::item_id_for(set, character);
+    // The PC source computes modelId as outfit-set + 150. Normalize unavailable
+    // IDs with the same default/first-active/game-default fallback as save-load.
+    return snapshot->resolve_equipped(character, requested);
 }
 
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id) {
@@ -277,6 +310,18 @@ std::optional<std::string> resolve_equipped_asset(Character character, uint16_t 
     if (!record || record->character != character)
         return std::nullopt;
     return snapshot->resolve_asset(valid_item_id, asset_name);
+}
+
+std::optional<ResolvedCostumeAsset> resolve_equipped_asset_binding(
+    Character character, uint16_t equipped_item_id, const std::string& asset_name) {
+    const auto snapshot = runtime_registry();
+    const uint8_t raw_character = static_cast<uint8_t>(character);
+    if (!snapshot || raw_character < 1 || raw_character > Registry::kCharactersPerSet)
+        return std::nullopt;
+    const uint16_t valid_item_id = snapshot->resolve_equipped(character, equipped_item_id);
+    const CostumeRecord* record = snapshot->find(valid_item_id);
+    if (!record || record->character != character) return std::nullopt;
+    return snapshot->resolve_asset_binding(valid_item_id, asset_name);
 }
 
 std::optional<std::string> resolve_description(uint16_t item_id) {
@@ -322,6 +367,8 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
 
     // Costume model paths are exact registry-owned virtual paths; reject collisions in Registry.
     if (auto model = snapshot->resolve_model_file(virtual_path)) return model;
+    if (auto named_asset = snapshot->resolve_asset_file(virtual_path))
+        return named_asset->host_path;
 
     // Costume-local AddBind payloads are scoped by the currently equipped item.
     // IDs are published by the native model request hook; no guessed save-data

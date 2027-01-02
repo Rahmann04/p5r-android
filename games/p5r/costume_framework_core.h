@@ -17,6 +17,12 @@ struct ResolvedModelBinding {
  uint16_t item_id=0;
  std::string host_path;
 };
+struct ResolvedCostumeAsset {
+ Character character=Character::Joker;
+ uint16_t item_id=0;
+ std::string virtual_path;
+ std::string host_path;
+};
 struct CostumeRecord {
  Character character=Character::Joker;
  uint16_t item_id=0;
@@ -27,6 +33,7 @@ struct CostumeRecord {
  std::string catalog_name;
  std::string owner_mod,model_bind_path,model_file_path,description_path,bind_root;
  std::map<std::string,std::string> assets;
+ std::map<std::string,std::string> asset_bind_paths;
  std::map<std::string,std::string> bind_assets;
 };
 class Registry {
@@ -50,7 +57,8 @@ public:
                          const std::string& description_path,
                          const std::string& bind_root,const std::map<std::string,std::string>& assets,
                          bool has_config,
-                         const std::map<std::string,std::string>& bind_assets);
+                         const std::map<std::string,std::string>& bind_assets,
+                         const std::map<std::string,std::string>& asset_bind_paths={});
  bool set_enabled(uint16_t,bool);
  void set_character_asset_profile(Character,uint8_t);
  uint8_t character_asset_profile(Character) const;
@@ -76,6 +84,8 @@ public:
  std::optional<std::string> resolve_model_file(const std::string& virtual_path) const;
  // Resolve optional PC framework assets (cut-ins, portraits, weapons and BCD payloads).
  std::optional<std::string> resolve_asset(uint16_t costume_id,const std::string& asset_name) const;
+ std::optional<ResolvedCostumeAsset> resolve_asset_binding(uint16_t costume_id,const std::string& asset_name) const;
+ std::optional<ResolvedCostumeAsset> resolve_asset_file(const std::string& virtual_path) const;
  std::optional<std::string> resolve_description(uint16_t costume_id) const;
  // Resolve a CRI-relative bind destination; costume-local payloads override global binds.
  std::optional<std::string> resolve_bind_asset(uint16_t costume_id,const std::string& virtual_path) const;

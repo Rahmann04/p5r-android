@@ -252,25 +252,13 @@ adapters. No such ABI was inferred or patched here.
 Test expectation correction: invalid equipped IDs fall back to the first active costume when no explicit default is configured. In this fixture that is the registered Joker mod outfit, so both model and local-bind resolution correctly target that mod outfit rather than the built-in default/global bind.
 
 
-## Native model path redirection integration
+## Native model path redirection integration — superseded
 
-A guarded hook is now installed at the already-audited P5R US 1.0.0 model path
-formatter candidate (`main+0xe22b30`). It calls the original formatter first,
-then considers only resource types 1/2 and only a 16-bit field that exactly
-matches an enabled registered outfit ID. Character identity is derived from the
-PC outfit ID layout and checked against the registry before replacing the
-caller-owned path with the mod's registered virtual GMD path.
+The initial hook implementation treated one formatter field as a costume ID and
+was replaced after correlating the native packed resource key with the PC
+`LoadAsset` argument contract. The current implementation is documented in
+"Native costume and weapon GMD path adaptation" below.
 
-The HLE RomFS resolver now recognizes exact registered costume model paths and
-maps them to their host GMD files. Conflicting model-path mappings are rejected.
-This creates a concrete path from the native model-path request to the existing
-loose-file resolver when the engine's open reaches `nn::fs::OpenFile`.
-
-The 16-bit field's meaning as the equipped costume ID and the caller buffer
-capacity are still hypotheses from the existing native audit, not verified
-contracts. The hook is narrowly guarded and must be checked in-game. CRI paths
-that bypass HLE `nn::fs::OpenFile` will still need a separate backend adapter.
-No decompilation, build, or test execution was performed.
 
 
 ## Equipped-context bind routing
@@ -401,8 +389,9 @@ Still not complete as in-game integrations:
   inventory consumers.
 - The runtime equipped-state setter is not wired to a verified game SET_EQUIP
   or save-load consumer.
-- GAP synthetic-ID and EMT/GAP adapters are not yet wired to their native
-  consumers.
+- GAP synthetic-ID and Morgana EMT model-ID rules are now wired into the
+  three audited native GAP/EMT path formatters. Direct save/equipment mutation
+  remains separate from this path-level fallback.
 - PC BGME/BattleThemes and description-BMD integrations have no equivalent
   Android consumer connected here.
 - The CRI bridge is effective only for requests that reach the HLE RomFS
@@ -458,24 +447,56 @@ invalid and cross-character publication. This strengthens the shared adapter
 invariant; it does not claim that the native SET_EQUIP/save-load consumers are hooked.
 
 
-## Native model-path equipment context — path-derived adaptation
+## Native model-path equipment context — superseded
 
-The model formatter hook no longer interprets its undocumented 16-bit packed
-argument as an equipped item ID. After the original formatter creates the
-character-model path, the hook reads the bounded null-terminated path and asks the
-immutable registry for an exact active model-path owner. The registry returns the
-owning character, outfit ID and host model file only when the path has one
-unambiguous active owner.
+The earlier path-identity approach was insufficient because the generated native
+model path does not equal the PC costume-relative GMD bind path. It has been
+superseded by the native argument adaptation documented below. Do not treat the
+earlier path-identity observation as the current implementation.
 
-The hook publishes that character/outfit pair as the observed equipment context.
-The existing HLE RomFS resolver then uses the same virtual path to open the host
-GMD through its normal File handle, while subsequent costume-local bind and
-named-payload lookups use the observed character/outfit context. This adapts the
-PC model-selection role to the Android path boundary without relying on the
-formatter's undocumented item-ID field or rewriting the native path buffer.
 
-The hook remains limited to resource types 1/2 and a 0x100-byte bounded path
-read. The formatter's output-buffer capacity and whether every CRI model open
-reaches HLE nn::fs::OpenFile remain runtime validation items. This does not
-claim native item-name/count, SET_EQUIP/save-load, GAP/EMT, music, descriptions,
-or bypassing CRI backend consumers have been completed.
+
+## Native costume and weapon GMD path adaptation
+
+The previous path-identity observation was insufficient: the game's generated
+character-model path is not the PC framework's relative costume GMD bind path.
+The native formatter's arguments are now adapted using the PC source's actual
+mapping. PC `GetCostumeModelId` returns `outfitSet + 150`; the Switch resource
+key passes the character ID and this model ID separately to
+`main+0xE22B30`. For resource types 1/2, the Android hook derives the item ID
+from that pair, normalizes unavailable IDs through the registry fallback,
+publishes the resulting equipped context, and replaces the generated path with
+the registered costume-relative GMD path when a custom model exists.
+
+The same formatter hook now ports PC weapon GMD selection for resource type 14.
+It decodes the character using the PC `modelId / 100 % 10 + 1` rule and maps
+weapon types 0..5 to the six PC named weapon payloads. The registry now retains
+each named payload's CRI-relative path as well as its host path, allowing the
+hook to return the same relative path that PC `AddBind` registers. Exact
+virtual-path lookup in the runtime resolver then maps that path to its host file.
+
+This is a real source-level integration at the known Switch model-path boundary,
+not a claim that every CRI backend uses HLE `nn::fs::OpenFile`. The resource
+manager's downstream open/read/async lifetime is still not proven to route
+through HLE. Native item-name/count, direct SET_EQUIP/save-load mutation,
+GAP/EMT consumers, character BCD/cutin hooks, music, and BMD descriptions remain
+separate integration tasks.
+
+
+## Native GAP/EMT model-ID adaptation
+
+The PC source has two related rules: mod outfits are converted to a rotating
+scratch outfit set (28–31) before GAP model selection, and Morgana's mod outfit
+uses EMT/GAP model slot 51. The Android runtime now combines these rules in
+`resolve_gap_model_id`. The three audited Switch GAP/EMT path builders at
+`main+0xE05FD0`, `main+0xE05ED0`, and `main+0xE060D0` are hooked at their
+known four-argument path-formatting boundary. Their packed resource key supplies
+the character ID; when that character has a published active mod outfit, the
+hook substitutes the equivalent PC-safe model ID before the original formatter
+builds the path. All non-mod outfits and unrecognized characters preserve the
+original argument.
+
+This connects the existing GAP synthetic-ID and Morgana EMT adapters to native
+path construction. It does not write a new equipped item into save data; the
+equipped context is derived from the costume model request. The hooks also do
+not establish the separate CRI backend's open/read/release/async route.

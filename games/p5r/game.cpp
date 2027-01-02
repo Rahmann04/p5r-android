@@ -91,6 +91,7 @@ uint64_t g_interval_setter = 0;  // the original setter (call(c, it))
 uint64_t g_main_base = 0;
 uint64_t g_itemtbl_parser = 0;  // main+0x89ff30, ITEM.TBL parser trampoline
 uint64_t g_model_path_formatter = 0;  // main+0xe22b30, native model path formatter trampoline
+uint64_t g_gap_path_formatters[3]{};  // main+0xe05fd0/e05ed0/e060d0
 std::atomic<uint8_t> g_virtual_outfits_state{0};  // 0=not started, 1=installing, 2=installed
 constexpr double kTicks = 19.2e6;  // the system tick the engine times its frames with
 
@@ -833,32 +834,72 @@ NX_HLE("glslcGetVersion", glslc_nop);
 // Use the generated path itself as the equipment identity. This avoids treating an
 // undocumented packed formatter field as an item ID. Only character-model resources
 // are observed; all other resource types retain the original behavior.
+void gap_emt_path_hook(CPU& c, uint64_t original) {
+    const uint64_t resource_key = c.x[0];
+    const uint32_t character_id = static_cast<uint32_t>((resource_key >> 20) & 0xFFFFu);
+    if (character_id >= 1 && character_id <= p5r::costumes::Registry::kCharactersPerSet) {
+        const auto character = static_cast<p5r::costumes::Character>(character_id);
+        const uint16_t equipped = p5r::costumes::observed_equipped_costume(character);
+        if (p5r::costumes::Registry::is_mod_outfit_id(equipped))
+            c.x[1] = static_cast<uint32_t>(
+                p5r::costumes::resolve_gap_model_id(character, static_cast<int32_t>(c.x[1])));
+    }
+    call(c, original);
+}
+
+void gap_path_formatter_0(CPU& c) { gap_emt_path_hook(c, g_gap_path_formatters[0]); }
+void gap_path_formatter_1(CPU& c) { gap_emt_path_hook(c, g_gap_path_formatters[1]); }
+void gap_path_formatter_2(CPU& c) { gap_emt_path_hook(c, g_gap_path_formatters[2]); }
+
 void costume_model_path_hook(CPU& c) {
     const uint64_t out = c.x[0];
     const uint32_t resource_type = static_cast<uint32_t>(c.x[1]);
+    const uint32_t model_id = static_cast<uint32_t>(c.x[2]);
+    const uint32_t gmd_or_weapon_id = static_cast<uint32_t>(c.x[3]);
     call(c, g_model_path_formatter);
-    if (!out || (resource_type != 1 && resource_type != 2)) return;
+    if (!out) return;
 
-    // Read only the formatter's existing, null-terminated guest path. The fixed cap
-    // prevents unbounded guest-memory reads; an unterminated path is ignored.
-    std::string virtual_path;
-    virtual_path.reserve(0x100);
-    bool terminated = false;
-    for (size_t i = 0; i < 0x100; ++i) {
-        const char ch = static_cast<char>(ld<uint8_t>(out + i));
-        if (!ch) {
-            terminated = true;
-            break;
-        }
-        virtual_path.push_back(ch);
+    auto write_virtual_path = [out](const std::string& path) {
+        // The native resource lookup copies paths through fixed 0x100-byte buffers.
+        // Keep one byte for the terminator and never write an oversized mod path.
+        if (path.empty() || path.size() >= 0xFF) return;
+        for (size_t i = 0; i <= path.size(); ++i)
+            st<uint8_t>(out + i, static_cast<uint8_t>(path[i]));
+    };
+
+    if ((resource_type == 1 || resource_type == 2) &&
+        model_id >= 1 && model_id <= p5r::costumes::Registry::kCharactersPerSet) {
+        const auto character = static_cast<p5r::costumes::Character>(model_id);
+        // PC CostumeGmdHook receives (character, gmdId); GetCostumeModelId is
+        // outfit-set + 150. The Switch packed resource key exposes those same
+        // fields separately to this formatter.
+        const uint16_t item_id =
+            p5r::costumes::resolve_costume_item_from_model_request(character, gmd_or_weapon_id);
+        if (!item_id) return;
+        p5r::costumes::publish_equipped_costume(character, item_id);
+        if (const auto model = p5r::costumes::resolve_equipped_model(character, item_id))
+            write_virtual_path(model->virtual_path);
+        return;
     }
-    if (!terminated || virtual_path.empty()) return;
 
-    // Exact path ownership identifies both the character and outfit from the same
-    // immutable registry snapshot. Ambiguous or inactive mappings are rejected.
-    const auto binding = p5r::costumes::resolve_runtime_model_binding(virtual_path);
-    if (binding)
-        p5r::costumes::publish_equipped_costume(binding->character, binding->item_id);
+    if (resource_type == 14) {
+        // PC CostumeGmdHook encodes the character in modelId and uses gmdId
+        // as WeaponType (Melee, Melee_R, Melee_L, Ranged, Ranged_R, Ranged_L).
+        const uint32_t character_index = (model_id / 100u) % 10u + 1u;
+        if (character_index > p5r::costumes::Registry::kCharactersPerSet ||
+            gmd_or_weapon_id > 5u)
+            return;
+        const auto character = static_cast<p5r::costumes::Character>(character_index);
+        const uint16_t equipped = p5r::costumes::observed_equipped_costume(character);
+        if (!equipped) return;
+        static constexpr const char* weapon_assets[] = {
+            "melee_weapon.gmd", "melee_weapon_r.gmd", "melee_weapon_l.gmd",
+            "ranged_weapon.gmd", "ranged_weapon_r.gmd", "ranged_weapon_l.gmd"
+        };
+        if (const auto asset = p5r::costumes::resolve_equipped_asset_binding(
+                character, equipped, weapon_assets[gmd_or_weapon_id]))
+            write_virtual_path(asset->virtual_path);
+    }
 }
 
 void game::after_init() {
@@ -907,10 +948,15 @@ void game::after_init() {
         // Costume table integration must not depend on the optional frame-pacing hook.
         g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
         g_model_path_formatter = hook_function(m->base + 0xe22b30, costume_model_path_hook);
+        g_gap_path_formatters[0] = hook_function(m->base + 0xe05fd0, gap_path_formatter_0);
+        g_gap_path_formatters[1] = hook_function(m->base + 0xe05ed0, gap_path_formatter_1);
+        g_gap_path_formatters[2] = hook_function(m->base + 0xe060d0, gap_path_formatter_2);
         if (!g_model_path_formatter)
             log("p5r costume framework: model path formatter hook unavailable; costume GMD redirection disabled");
         if (!g_itemtbl_parser)
             log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
+        if (!g_gap_path_formatters[0] || !g_gap_path_formatters[1] || !g_gap_path_formatters[2])
+            log("p5r costume framework: one or more GAP/EMT path formatter hooks unavailable");
 
         g_interval_setter = hook_function(m->base + 0x1048ee0, interval_setter_hook);
         if (!g_interval_setter)
