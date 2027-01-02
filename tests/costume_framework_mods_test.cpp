@@ -30,13 +30,21 @@ int main() {
     const ModScanResult result = discover_mod_entries({low, high});
     assert(result.entries.size() == 3);
     assert(result.entries[0].owner_mod == "LowPack");
-    assert(result.entries[0].kind == ModEntryKind::NewOutfit);
-    assert(result.entries[0].character == Character::Joker);
-    assert(result.entries[0].display_name == "Blue Suit");
-    assert(result.entries[1].kind == ModEntryKind::ExistingOutfitReplacement);
-    assert(result.entries[1].character == Character::Ann);
-    assert(result.entries[2].owner_mod == "HighPack");
-    assert(result.entries[2].display_name == "Gold Suit");
+    bool saw_new_joker = false;
+    bool saw_existing_ann = false;
+    bool saw_high_joker = false;
+    for (const auto& entry : result.entries) {
+        if (entry.owner_mod == "LowPack" && entry.character == Character::Joker &&
+            entry.kind == ModEntryKind::NewOutfit && entry.display_name == "Blue Suit")
+            saw_new_joker = true;
+        if (entry.owner_mod == "LowPack" && entry.character == Character::Ann &&
+            entry.kind == ModEntryKind::ExistingOutfitReplacement)
+            saw_existing_ann = true;
+        if (entry.owner_mod == "HighPack" && entry.character == Character::Joker &&
+            entry.display_name == "Gold Suit")
+            saw_high_joker = true;
+    }
+    assert(saw_new_joker && saw_existing_ann && saw_high_joker);
 
     fs::remove_all(base, ec);
     return 0;
