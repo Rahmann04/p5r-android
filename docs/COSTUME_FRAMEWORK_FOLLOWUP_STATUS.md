@@ -597,5 +597,14 @@ original paths. The path buffer is read/written through guest-memory accessors,
 and replacement is rejected if it would exceed the original 1 KiB buffer.
 
 This adapts the PC `CharacterAssetsHook` Cutin behavior at a concrete ARM64
-path-loader boundary. It has not been compiled or validated in-game. GUI,
-Futaba Skill/Goodbye BCD, and music/BMD integrations remain separate.
+path-loader boundary. Run 9 also identifies `FUN_71005BE16C` as the native
+battle-skill portrait loader: it builds
+`battle/gui/bksk_p_bc%04d.dds` (and the `_01` variant) from each party
+character ID, then calls the same `FUN_7100FB4710` path loader. The Android
+hook parses that ID from the path and redirects the request to the equipped
+character's PC `aoa_portrait.dds` payload. This covers the character GUI
+portrait path without guessing a separate native getter.
+
+The cut-in and GUI redirects have not been compiled or validated in-game.
+Futaba Skill/Goodbye BCD, music, and description BMD integrations remain
+separate.

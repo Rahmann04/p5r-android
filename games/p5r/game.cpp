@@ -563,20 +563,58 @@ bool read_guest_path(uint64_t address, std::string& path, size_t capacity) {
     return false;
 }
 
+bool parse_battle_gui_character_id(const std::string& path, uint32_t& character_id) {
+    constexpr const char* prefix = "battle/gui/bksk_p_bc";
+    const size_t prefix_size = std::strlen(prefix);
+    if (path.rfind(prefix, 0) != 0 || path.size() < prefix_size + 5 ||
+        path.compare(path.size() - 4, 4, ".dds") != 0)
+        return false;
+
+    size_t cursor = prefix_size;
+    uint32_t parsed = 0;
+    size_t digits = 0;
+    while (cursor < path.size() && digits < 4) {
+        const char ch = path[cursor];
+        if (ch < '0' || ch > '9') break;
+        parsed = parsed * 10 + static_cast<uint32_t>(ch - '0');
+        ++cursor;
+        ++digits;
+    }
+    if (digits == 0 || (cursor < path.size() && path[cursor] != '_' && path[cursor] != '.') ||
+        parsed < 1 || parsed > p5r::costumes::Registry::kCharactersPerSet)
+        return false;
+    character_id = parsed;
+    return true;
+}
+
 void cutin_texture_file_hook(CPU& c) {
     const uint64_t path_address = c.x[0];
-    const uint32_t character_id = g_cutin_character_id;
-    if (character_id >= 1 &&
-        character_id <= p5r::costumes::Registry::kCharactersPerSet) {
-        std::string original_path;
-        if (read_guest_path(path_address, original_path, 1024) &&
+    std::string original_path;
+    if (read_guest_path(path_address, original_path, 1024)) {
+        uint32_t character_id = 0;
+        const char* asset_name = nullptr;
+
+        // The cut-in state machine supplies the player character in thread-local
+        // context because its path contains no character ID.
+        if (g_cutin_character_id >= 1 &&
+            g_cutin_character_id <= p5r::costumes::Registry::kCharactersPerSet &&
             original_path.rfind("battle/cutin/bct_p_bc", 0) == 0 &&
             original_path.size() >= 4 &&
             original_path.compare(original_path.size() - 4, 4, ".dds") == 0) {
+            character_id = g_cutin_character_id;
+            asset_name = "battle_cutin.dds";
+        } else if (parse_battle_gui_character_id(original_path, character_id)) {
+            // The native battle-skill portrait path carries its character ID.
+            // PC CharacterAssetsHook's GUI payload is aoa_portrait.dds.
+            asset_name = "aoa_portrait.dds";
+        }
+
+        if (asset_name && character_id >= 1 &&
+            character_id <= p5r::costumes::Registry::kCharactersPerSet) {
             const auto character = static_cast<p5r::costumes::Character>(character_id);
             const uint16_t equipped = p5r::costumes::observed_equipped_costume(character);
             if (const auto asset = p5r::costumes::resolve_equipped_asset_binding(
-                    character, equipped, "battle_cutin.dds")) {
+                    character, equipped, asset_name)) {
                 const std::string& virtual_path = asset->virtual_path;
                 if (!virtual_path.empty() && virtual_path.size() < 1024) {
                     for (size_t i = 0; i <= virtual_path.size(); ++i)
