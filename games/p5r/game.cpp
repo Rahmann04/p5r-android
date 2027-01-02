@@ -387,39 +387,24 @@ struct MeshBoundsSlot {
 };
 
 // ITEM.TBL segment 6 is the outfit list (286 original 32-byte records on P5R 1.0.0).
-// Replace the parsed runtime array only after the native parser has completed, so the game heap
-// owns the new array and the table is already in the engine's in-memory byte order.
-void itemtbl_parser_hook(CPU& c) {
-    call(c, g_itemtbl_parser);
-    if (!g_main_base || !g_itemtbl_parser) return;
+// The game heap owns each replacement. Old arrays are retained because the native release site
+// is not mapped; a rescan swaps the global pointer only after the replacement is fully populated.
+constexpr uint64_t kOutfitCountGlobal = 0x22ab4f8;
+constexpr uint64_t kOutfitDataGlobal = 0x22ab5b0;
+constexpr uint64_t kGameHeapAlloc = 0xfc5f40;
 
-    uint8_t expected = 0;
-    if (!g_virtual_outfits_state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
-        return;
-
-    constexpr uint64_t kOutfitCountGlobal = 0x22ab4f8;
-    constexpr uint64_t kOutfitDataGlobal = 0x22ab5b0;
-    constexpr uint64_t kGameHeapAlloc = 0xfc5f40;
-    const uint64_t original_count = ld<uint64_t>(g_main_base + kOutfitCountGlobal);
-    const uint64_t original_data = ld<uint64_t>(g_main_base + kOutfitDataGlobal);
-    if (original_count != 286 || !original_data) {
-        g_virtual_outfits_state.store(0, std::memory_order_release);
-        return;
-    }
+bool install_virtual_outfit_table(CPU& c, uint64_t expected_count, bool refreshed) {
+    const uint64_t current_count = ld<uint64_t>(g_main_base + kOutfitCountGlobal);
+    const uint64_t current_data = ld<uint64_t>(g_main_base + kOutfitDataGlobal);
+    if (current_count != expected_count || !current_data) return false;
 
     const auto registry = p5r::costumes::runtime_registry();
-    if (!registry) {
-        g_virtual_outfits_state.store(0, std::memory_order_release);
-        return;
-    }
-    // Match the PC framework's live registry: only registered, enabled costumes
-    // receive an equippable bit. Empty virtual slots remain hidden from inventory.
+    if (!registry) return false;
     const auto entries = p5r::costumes::build_virtual_outfit_entries(*registry);
     if (entries.size() != p5r::costumes::kVirtualOutfitEntryCount ||
         entries.size() != 2846 || sizeof(p5r::costumes::VirtualOutfitEntry) != 0x20) {
         log("p5r costume framework: virtual outfit table rejected (unexpected builder layout)");
-        g_virtual_outfits_state.store(0, std::memory_order_release);
-        return;
+        return false;
     }
 
     const uint64_t bytes = entries.size() * sizeof(p5r::costumes::VirtualOutfitEntry);
@@ -430,8 +415,7 @@ void itemtbl_parser_hook(CPU& c) {
     if (!replacement) {
         log("p5r costume framework: game heap allocation failed for virtual outfit table (%llu bytes)",
             static_cast<unsigned long long>(bytes));
-        g_virtual_outfits_state.store(0, std::memory_order_release);
-        return;
+        return false;
     }
 
     for (size_t i = 0; i < entries.size(); ++i) {
@@ -454,14 +438,43 @@ void itemtbl_parser_hook(CPU& c) {
         st<uint16_t>(dst + 30, e.unknown12);
     }
 
-    // Keep the original 286-record allocation alive: its release site is not yet mapped.
-    // The replacement uses the same game heap allocator; both globals are updated before the parser hook returns.
     st<uint64_t>(g_main_base + kOutfitDataGlobal, replacement);
     st<uint64_t>(g_main_base + kOutfitCountGlobal, entries.size());
     g_virtual_outfits_state.store(2, std::memory_order_release);
-    log("p5r costume framework: ITEM.TBL outfit table expanded %llu -> %zu records (%llu bytes)",
-        static_cast<unsigned long long>(original_count), entries.size(),
+    log("p5r costume framework: ITEM.TBL outfit table %s %llu -> %zu records (%llu bytes)",
+        refreshed ? "refreshed after mod rescan" : "expanded",
+        static_cast<unsigned long long>(current_count), entries.size(),
         static_cast<unsigned long long>(bytes));
+    return true;
+}
+
+void itemtbl_parser_hook(CPU& c) {
+    call(c, g_itemtbl_parser);
+    if (!g_main_base || !g_itemtbl_parser) return;
+
+    uint8_t state = g_virtual_outfits_state.load(std::memory_order_acquire);
+    while (state != 1) {
+        if (g_virtual_outfits_state.compare_exchange_weak(state, 1, std::memory_order_acq_rel)) {
+            if (!install_virtual_outfit_table(c, 286, false))
+                g_virtual_outfits_state.store(state == 2 ? 2 : 0, std::memory_order_release);
+            return;
+        }
+    }
+}
+
+// MountRom invokes the mod-roots callback on the guest thread after releasing the HLE FS lock.
+// Rebuild the table from the newly published registry instead of leaving ITEM.TBL stale after a rescan.
+void refresh_virtual_outfit_table_after_mod_scan() {
+    if (!g_main_base || !g_itemtbl_parser ||
+        g_virtual_outfits_state.load(std::memory_order_acquire) != 2 ||
+        ld<uint64_t>(g_main_base + kOutfitCountGlobal) != 2846)
+        return;
+    uint8_t expected = 2;
+    if (!g_virtual_outfits_state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+        return;
+    CPU& current = current_cpu();
+    if (!install_virtual_outfit_table(current, 2846, true))
+        g_virtual_outfits_state.store(2, std::memory_order_release);
 }
 
 void interval_setter_hook(CPU& c) {
@@ -830,6 +843,7 @@ void costume_model_path_hook(CPU& c) {
 void game::after_init() {
     set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
         p5r::costumes::initialize_from_mod_roots(roots);
+        refresh_virtual_outfit_table_after_mod_scan();
     });
     // Costume Framework model, per-costume/global binds and selected character-profile
     // payloads are routed through the native model context and nn::fs loose-file bridge.
