@@ -52,3 +52,23 @@ Do not add a parser-global replacement or path hook until:
 4. the CRI backend and full read/seek/release/async lifecycle are recovered.
 
 No runtime source was changed, and no workflow/build/test was run during this audit.
+
+
+## Final manual audit addendum — Run 15
+
+The seventh-section parser details were rechecked directly against the exported function body:
+
+- Its buffer is allocated by `FUN_7100fc5f40`, not a static C++ buffer. That helper obtains the game's heap service and calls its allocator interface with 16-byte alignment.
+- The seventh-section byte-swap loop processes 0x20-byte records. It transforms 32-bit fields at offsets 0, 4, 8, 20 and 24, and 16-bit fields at offsets 12, 14, 16 and 18. This is a raw layout clue only; no field meaning is established.
+- The pointer/count globals appear in the exported parser body and byte-swap loop only. The Run 15 table-data-xref file is empty, so no native consumer is established by this artifact.
+- The matching game deallocator thunk `FUN_7100fc5fa0` dispatches through the same heap service, but Run 15 does not show it freeing `0x71022ab5b0`.
+- Correction: `FUN_71008a2a60` is the tenth-section processor (stride `0x14`) and handles a separate set of globals. It is not proof of seventh-section cleanup. The seventh-section ownership/teardown path remains unknown.
+
+The two callbacks used by the resource manager are distinct:
+- `FUN_71008b72f0` dispatches global `0x7102206fb8` with object+0x88.
+- `FUN_71008b7300` dispatches global `0x7102206fc0` with object+0x88.
+Their targets are not present in the Run 15 export, so neither is identified as open/read/release.
+
+Android code audit also found that `Registry::is_outfit_id` previously accepted `0x7b1e..0x7fff`, outside the PC framework's valid range. This invariant was corrected to the exclusive upper bound `0x7b1e` in commit `21c621773409bb18ecd17efcd8d041de827770db`.
+
+The full consolidated evidence and remaining implementation gates are recorded in `docs/COSTUME_FRAMEWORK_FINAL_AUDIT.md` (and mirrored in the `mewmew/analysis` Run 15 results). No native hook was added; no workflow, build or test was run.
