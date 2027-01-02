@@ -148,3 +148,48 @@ Every new source file should use a `costume_framework_` prefix under `games/p5r/
 - In-game outfit selection/save-load: not yet tested.
 
 Do not describe the framework as working until the final in-game test proves an added outfit can be selected, loaded, and retained through save/load.
+
+
+## Additional audit: CRI loose-file binding
+
+The PC framework's `ICriFsRedirectorApiExtensions.AddBind` is not a direct file-open redirect. It registers an `AddBindCallback` that adds a case-insensitive relative path mapping under the CRI bind prefix `R2\\`. The callback supplies a host file path, modification timestamp, and mod ID. The CRI redirector later builds a file list and binds those files to the game's CRI binder at maximum priority before the game's CPK is bound.
+
+Consequences for Android:
+
+- Existing P5R Android `cpk_bind_hook` at `main+0x8A92E0` handles additional PATCH1.CPK archives only. It is not equivalent to PC's loose-file `BindFiles` registration.
+- Existing HLE LayeredFS `mod_file()` resolves guest filesystem paths; it does not itself add loose files to CRI's internal binder namespace.
+- The costume model redirect path must resolve to the exact CRI namespace path (PC's `R2\\<relative bind path>`). The native port needs a persistent path-to-host-file registry and an ARM64-compatible CRI bind-files path, or a verified equivalent route.
+- Bind precedence must match PC: costume binds are installed before the original CPK and use higher priority, while conflicts among mod-provided binds must be deterministic and consistent with Android `.load_order`.
+- The native binder must handle CRI's bind work buffer, bind ID/status lifecycle, file-count capacity, and path encoding. Merely intercepting CPK binding or adding files to LayeredFS is insufficient.
+- The original PC framework also relies on File Emulation Framework for SPD/BF/PAK character asset sets. These APIs are separate from CRI binds and must be evaluated individually; they must not be silently mapped to the loose-file registry.
+
+## Additional Run #9 observations
+
+The candidate decompilation output shows:
+- `FUN_7100e22b30` builds GMD paths including `model/character/%04d/c%04d_%03d_%02d.GMD`. Its direct callers found in the candidate export include `FUN_7100df3b10` and `FUN_7100df2910`.
+- `FUN_7100e05fd0` and `FUN_7100e05ed0` build battle/field/event/persona GAP paths. Their candidate-export callers also include `FUN_7100df3b10` and `FUN_7100df2910`.
+- `FUN_710089bf90` is a table-loading function that requests ITEM.TBL, UNIT.TBL, PLAYER.TBL, NAME.TBL, VISUAL.TBL, and other battle tables.
+- These findings identify asset path construction and table loading, not the full outfit equipment/menu/save pipeline. They are not sufficient to activate a costume hook.
+
+The Ghidra export script on the `mewmew/costume-framework-analysis` branch was extended to force-decompile these target functions and export their direct callers to `costume-target-xrefs.tsv` and `costume-target-functions.txt`. This new export has not yet been run; Run #9 remains incomplete due to the 600-second analysis timeout.
+
+## Stage 1 implementation committed
+
+The P5R Android `development` branch now contains:
+- `games/p5r/costume_framework_core.h`
+- `games/p5r/costume_framework_core.cpp`
+- `tests/costume_framework_core_test.cpp`
+- A CMake test target guarded by the existing `NX_TESTS AND NOT ANDROID` condition.
+
+The isolated core mirrors the PC character enum values (1..10), item-ID layout, 27 game sets, 256 mod sets, per-character slot allocation, active costume checks, character-asset profile matching, and invalid-equipped-ID fallback. It does not yet scan folders, register CRI binds, mutate ITEM.TBL, or install game hooks. The unit test source is committed but has not been compiled or executed in this environment.
+
+## Updated verification status
+
+- PC framework source inventory, registry/factory, hook families, and CRI bind callback semantics: audited.
+- Android mod scanner and Multi-CPK path: inspected.
+- Isolated native registry core and unit-test source: committed.
+- Unit tests: not executed.
+- CRI loose-file BindFiles ARM64 equivalent: unresolved.
+- Native outfit menu/equipment/save-load function mapping: unresolved.
+- Switch ITEM.TBL expansion and virtual section loader: unresolved.
+- Android build and in-game outfit test: not performed.
