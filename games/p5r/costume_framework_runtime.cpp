@@ -30,11 +30,9 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
     // Mod roots are ordered from lower to higher priority by LayeredFS.
     // Applying entries in scan order preserves that precedence for shared assets.
     for (const ModEntry& entry : scan.entries) {
-        std::map<std::string, std::string> assets, bind_assets;
+        std::map<std::string, std::string> assets;
         for (const auto& [name, path] : entry.assets)
             assets.emplace(name, path.string());
-        for (const auto& [virtual_path, path] : entry.bind_assets)
-            bind_assets.emplace(virtual_path, path.string());
         const std::string model_file = entry.model_file.empty() ? std::string{} : entry.model_file.string();
         const std::string model_bind = entry.model_file.empty() ? std::string{} : entry.model_file.lexically_relative(entry.costume_root).generic_string();
         const std::string description = entry.description_file.empty() ? std::string{} : entry.description_file.string();
@@ -45,7 +43,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             const auto id = registry.register_mod_costume(entry.character, entry.display_name,
                                                            entry.owner_mod, model_bind, entry.config);
             if (!id || !registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                                     model_bind, model_file, description, bind, assets, bind_assets, entry.config_valid)) {
+                                                     model_bind, model_file, description, bind, assets, entry.config_valid)) {
                 ++failed;
                 continue;
             }
@@ -56,7 +54,7 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
         const auto id = registry.find_game_costume(entry.character, entry.display_name);
         if (!id) { ++unmatched_overrides; continue; }
         if (!registry.apply_mod_metadata(*id, entry.owner_mod, entry.config,
-                                         model_bind, model_file, description, bind, assets, bind_assets,
+                                         model_bind, model_file, description, bind, assets,
                                          entry.config_valid)) {
             ++failed;
             continue;

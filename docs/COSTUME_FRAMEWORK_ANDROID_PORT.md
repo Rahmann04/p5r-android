@@ -301,3 +301,16 @@ The current analysis branch contains the targeted export script, with seed addre
 - ARM64 equipment, GMD, item name/count, description, character-asset and save-load hooks: not implemented pending target decompilation and ABI proof.
 - Native tests/build: not executed. The local container cannot resolve GitHub to clone the repository, and no P5R build workflow was dispatched.
 - Latest P5R development commit at this update: fcde008d7ddf4bd5c05cc7e75c3fd968d380e7e1.
+
+
+## Stage 3 implementation: per-costume bind manifest
+
+The Android scanner now recursively enumerates files under each costume's `bind/` directory, matching the PC `CostumeFactory.AddCostumeCharAssets` behavior. Each file is recorded using its path relative to that bind root, while its Android host path is retained separately. The manifest is carried into the persistent native costume registry so a later CRI integration layer can consume it without rescanning mod folders.
+
+This stage does **not** register files with the game's CRI binder. The Android fork still needs a proven native BindFiles-equivalent path before these manifests can affect in-game asset loading. Root-level `romfs/bind` and `romfs/costumes/bind` are still only detected at source level and are not treated as costume-specific binds.
+
+Verification added:
+- scanner test checks nested bind file discovery and the relative virtual path;
+- registry test checks that the bind manifest survives metadata application.
+
+These test sources have not yet been compiled or executed. No APK build or Ghidra run was started.
