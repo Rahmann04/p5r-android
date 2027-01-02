@@ -2845,6 +2845,7 @@ public class Launcher extends Activity {
                     Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             temp.delete();
+            deleteRecursively(modDir);
             tell(t("No se pudo importar", "Import Failed"), String.valueOf(e.getMessage()));
         }
     }
