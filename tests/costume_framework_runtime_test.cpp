@@ -28,7 +28,10 @@ int main() {
     const fs::path root = base / "mods" / "SnapshotPack" / "romfs";
     const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
     touch(model);
-    const fs::path config = model.parent_path() / "config.yaml";
+    const fs::path costume_folder = model.parent_path() / model.stem();
+    const fs::path config = costume_folder / "config.yaml";
+    const fs::path cutin_asset = costume_folder / "battle_cutin.dds";
+    touch(cutin_asset);
     const fs::path global_bind = root / "bind" / "Content" / "shared.bin";
     touch(global_bind);
     const fs::path global_only_bind = root / "bind" / "Content" / "global-only.bin";
@@ -76,7 +79,7 @@ int main() {
     assert(resolve_item_name(0x711E) == std::string("Snapshot Suit"));
     assert(!resolve_item_name(0x7010)); // preserve original game NAME.TBL text
     assert(resolve_item_name(0x711F) == std::string("UNUSED (Equipping will break game!)"));
-    assert(resolve_item_count(0x711E, 0) == 1);
+    assert(resolve_item_count(0x711E, 0) == 0); // character asset profile 1 is not selected yet
     assert(resolve_item_count(0x711F, 99) == 0);
     assert(resolve_item_count(0x7010, 0, true) == 1);
     assert(resolve_item_count(0x1000, 7) == 7);
@@ -87,6 +90,9 @@ int main() {
     assert(resolve_emt_gap_model_id(Character::Joker, 48) == 48);
     assert(resolve_emt_gap_model_id(Character::Morgana, 48) == 48);
     assert(set_character_asset_profile(Character::Joker, 1));
+    assert(resolve_item_count(0x711E, 0) == 1);
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "Joker/Snapshot Suit/battle_cutin.dds") == cutin_asset.string());
     assert(selected_character_asset_profile(Character::Joker) == 1);
     assert(resolve_character_asset(Character::Joker, "GUI/face.bin") == character_asset.string());
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);

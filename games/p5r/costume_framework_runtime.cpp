@@ -319,11 +319,24 @@ std::optional<std::string> resolve_costume_runtime_asset(Character character, ui
     // costume-specific AddBind payloads. This keeps invalid/disabled IDs from routing
     // assets through an unrelated costume record.
     const uint16_t valid_item_id = snapshot->resolve_equipped(character, equipped_item_id);
-    if (auto costume_bind = snapshot->resolve_bind_asset(valid_item_id, virtual_path))
+    if (auto costume_bind = snapshot->resolve_costume_bind_asset(valid_item_id, virtual_path))
         return costume_bind;
 
-    // Character profile assets are the equivalent of the PC CharacterAssetsHook:
-    // they are selected per character and do not require a costume-local bind entry.
+    // PC CostumeFactory registers named optional files (cut-ins, portraits, BCDs,
+    // weapon GMDs and PME scripts) as AddBind entries rooted at the costume folder.
+    // Their virtual names are the costume-relative path, so match the basename too.
+    std::string basename = virtual_path;
+    const size_t slash = basename.find_last_of("/\\");
+    if (slash != std::string::npos) basename.erase(0, slash + 1);
+    if (auto named = snapshot->resolve_asset(valid_item_id, basename))
+        return named;
+
+    // Global AddBind mappings are shared by all equipped costumes and are lower
+    // precedence than a costume-local mapping, matching the PC registry behavior.
+    if (auto global = snapshot->resolve_global_bind_asset(virtual_path))
+        return global;
+
+    // Character profile assets are the equivalent of the PC CharacterAssetsHook.
     const uint8_t profile = snapshot->character_asset_profile(character);
     if (profile != 0) {
         if (auto character_asset = snapshot->resolve_character_asset(character, profile, virtual_path))

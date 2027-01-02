@@ -343,3 +343,13 @@ the consumer without a second CRI-specific handle implementation. Model bind mat
 now canonicalizes case and path separators, matching the PC framework's Windows-path
 behavior. This covers CRI consumers that ultimately use the game's nn::fs RomFS API;
 it does not claim to intercept a separate CRI backend that bypasses nn::fs.
+
+
+## PC AddBind resolution completion
+
+The character-scoped runtime resolver now follows the full PC registration order:
+costume-local bind files, named optional costume payloads, global bind files, then
+the selected character asset profile. This closes the earlier gap where the explicit
+character adapter skipped global binds and named files. The runtime fixture now places
+config.yaml and named assets in the PC-compatible per-costume directory and verifies
+profile-dependent costume activation.
