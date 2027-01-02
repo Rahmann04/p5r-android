@@ -1,0 +1,2 @@
+main: Nintendo Switch executable (NSO)
+size=18485522 bytes
