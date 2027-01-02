@@ -416,3 +416,8 @@ Named asset keys are now normalized to lowercase when metadata enters the regist
 The costume runtime now exposes a read-only facade for equipment fallback, model mapping, named assets, descriptions, and CRI bind assets. Each operation retains one immutable registry snapshot for the duration of the lookup. Future verified game hooks can use this facade without managing snapshot lifetime or retaining pointers into a registry that may be replaced during a mod rescan.
 
 The facade is an integration boundary only. It does not install game hooks or redirect game resource loads; ARM64 consumers remain disabled until their function and ABI contracts are established.
+
+
+## Per-character asset profile state — 2027-01-02
+
+The runtime exposes a validated profile-selection API for each character (default profile 0, framework slots 1–16). Profile changes publish a new immutable registry snapshot, and selected values are reapplied when mod roots are rescanned. The runtime test now covers profile matching, invalid profile rejection, and persistence across a rescan. This completes native profile state management only; it does not add a Mod Manager control or connect profiles to game asset hooks.

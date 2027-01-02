@@ -28,6 +28,8 @@ int main() {
     const fs::path root = base / "mods" / "SnapshotPack" / "romfs";
     const fs::path model = root / "costumes" / "Joker" / "Snapshot Suit.gmd";
     touch(model);
+    const fs::path config = model.parent_path() / "config.yaml";
+    { std::ofstream out(config); out << "character_assets: slot_1\\n"; }
 
     initialize_from_mod_roots({root});
     const std::shared_ptr<const Registry> first = runtime_registry();
@@ -38,7 +40,10 @@ int main() {
     assert(mod_model && mod_model->virtual_path == "Joker/Snapshot Suit.gmd");
     assert(mod_model->host_path == model.string());
     assert(resolve_model(0x711E));
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
+    assert(set_character_asset_profile(Character::Joker, 1));
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(!set_character_asset_profile(Character::Joker, 17));
 
     // Rebuilding publishes a new registry but must not invalidate readers
     // that still hold the previous snapshot.
@@ -48,8 +53,13 @@ int main() {
     assert(second && second.get() != first.get());
     assert(!second->find(0x711E));
     assert(!resolve_model(0x711E));
-    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010);
-    assert(first->resolve_model(0x711E)); // Retained snapshot remains valid after publication.
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(first->resolve_model(0x711E));
+    // The chosen per-character profile remains active when the registry is rebuilt.
+    initialize_from_mod_roots({root});
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(set_character_asset_profile(Character::Joker, 0));
+    assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x7010); // Retained snapshot remains valid after publication.
     fs::remove_all(base, ec);
     return 0;
 }

@@ -9,6 +9,9 @@ namespace nx::p5r::costumes {
 // Readers retain a stable immutable snapshot while mod roots are rescanned.
 std::shared_ptr<const Registry> runtime_registry();
 void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots);
+// Select a character asset profile: 0 = default, 1..16 = framework slots.
+// Selection survives mod-root rescans and is published as an immutable snapshot.
+bool set_character_asset_profile(Character character, uint8_t profile);
 
 // Stable read-only runtime facade. Each call resolves against one retained immutable snapshot.
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id);

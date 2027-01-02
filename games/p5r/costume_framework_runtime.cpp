@@ -3,6 +3,8 @@
 #include <nx/runtime.h>
 
 #include <atomic>
+#include <array>
+#include <mutex>
 #include <utility>
 
 namespace nx::p5r::costumes {
@@ -83,8 +85,28 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
             registered_new, applied_overrides, unmatched_overrides, global_bind_files, failed);
     for (const std::string& warning : scan.warnings)
         nx::log("p5r costume framework: %s", warning.c_str());
-    registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
+    {
+        std::lock_guard lock(registry_update_mutex());
+        for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i)
+            registry.set_character_asset_profile(static_cast<Character>(i + 1), selected_asset_profiles()[i]);
+        registry_snapshot().store(std::make_shared<const Registry>(std::move(registry)),
+                                  std::memory_order_release);
+    }
+}
+
+bool set_character_asset_profile(Character character, uint8_t profile) {
+    const auto raw_character = static_cast<uint8_t>(character);
+    if (raw_character < 1 || raw_character > Registry::kCharactersPerSet || profile > 16)
+        return false;
+    std::lock_guard lock(registry_update_mutex());
+    const auto current = runtime_registry();
+    if (!current) return false;
+    Registry updated = *current;
+    updated.set_character_asset_profile(character, profile);
+    selected_asset_profiles()[raw_character - 1] = profile;
+    registry_snapshot().store(std::make_shared<const Registry>(std::move(updated)),
                               std::memory_order_release);
+    return true;
 }
 uint16_t resolve_equipped(Character character, uint16_t requested_item_id) {
     const auto snapshot = runtime_registry();
