@@ -41,6 +41,9 @@ int main() {
     const fs::path character_asset = root / "characters" / "Joker" / "1" / "gui" / "face.bin";
     fs::create_directories(character_asset.parent_path());
     { std::ofstream out(character_asset, std::ios::binary); out << "gui"; }
+    const fs::path conflicting_character_asset = root / "characters" / "Ann" / "1" / "gui" / "face.bin";
+    fs::create_directories(conflicting_character_asset.parent_path());
+    { std::ofstream out(conflicting_character_asset, std::ios::binary); out << "ann-gui"; }
     { std::ofstream out(config); out << "character_assets: slot_1\n"; }
 
     initialize_from_mod_roots({root, high_root});
@@ -64,6 +67,13 @@ int main() {
     assert(selected_character_asset_profile(Character::Joker) == 1);
     assert(resolve_character_asset(Character::Joker, "GUI/face.bin") == character_asset.string());
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
+    assert(resolve_runtime_asset("GUI/face.bin") == character_asset.string());
+    assert(resolve_runtime_asset("CONTENT/shared.bin") == high_global_bind.string());
+    // A shared virtual path claimed by two selected character profiles is ambiguous.
+    assert(set_character_asset_profile(Character::Ann, 1));
+    assert(!resolve_runtime_asset("GUI/face.bin"));
+    assert(set_character_asset_profile(Character::Ann, 0));
+    assert(resolve_runtime_asset("GUI/face.bin") == character_asset.string());
     assert(!set_character_asset_profile(Character::Joker, 17));
 
     // Rebuilding publishes a new registry but must not invalidate readers
