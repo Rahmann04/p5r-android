@@ -362,3 +362,14 @@ publishes the resulting equipped context, and is reused by save-load normalizati
 When the mod registry is rebuilt, previously observed IDs are revalidated against the
 new snapshot so a removed/reassigned mod slot cannot accidentally resolve to another
 costume. This keeps the filesystem and EMT/GAP adapters consistent across mod rescans.
+
+
+## GAP outfit-ID adaptation
+
+Ported the PC EquippedItemHook's GAP-safe synthetic outfit-ID mapping into the Android
+runtime. Active mod outfits are mapped into the four reserved scratch sets (28-31),
+the mapping is stable while the same outfit remains selected, and a new outfit rotates
+to another scratch set when the next computed ID would collide. Invalid, inactive,
+built-in, or wrong-character IDs return the original-hook sentinel (zero). This is a
+reusable native adapter; the current Android model formatter does not expose a proven
+GAP getter callsite, so this change does not claim the engine now invokes it.

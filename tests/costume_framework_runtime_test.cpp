@@ -90,6 +90,9 @@ int main() {
     assert(observed_equipped_costume(Character::Joker) == 0x7010);
     assert(resolve_runtime_asset("CONTENT/shared.bin") == high_global_bind.string());
     assert(observed_equipped_costume(Character::Joker) == 0x7010);
+    assert(resolve_gap_outfit_item_id(Character::Joker, 0x711E) == 0x7146);
+    assert(resolve_gap_outfit_item_id(Character::Joker, 0x711E) == 0x7146);
+    assert(resolve_gap_outfit_item_id(Character::Morgana, 0x711E) == 0);
     assert(resolve_emt_gap_model_id(Character::Joker, 48) == 48);
     assert(resolve_emt_gap_model_id(Character::Morgana, 48) == 48);
     assert(set_character_asset_profile(Character::Joker, 1));

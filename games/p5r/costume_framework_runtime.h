@@ -26,6 +26,8 @@ uint16_t normalize_loaded_equipped_costume(Character character, uint16_t loaded_
 uint16_t observed_equipped_costume(Character character);
 // PC EmtGapHook compatibility: Morgana mod outfits use the stable EMT/GAP model slot 51.
 int resolve_emt_gap_model_id(Character character, int original_model_id);
+// PC EquippedItemHook GAP compatibility: maps large mod IDs into rotating safe sets 28-31.
+uint16_t resolve_gap_outfit_item_id(Character character, uint16_t current_item_id);
 std::optional<ResolvedCostumeModel> resolve_model(uint16_t item_id);
 // Resolve a character's current model after applying the PC-compatible invalid/disabled-ID fallback.
 std::optional<ResolvedCostumeModel> resolve_equipped_model(Character character, uint16_t equipped_item_id);
