@@ -9,6 +9,14 @@
 
 namespace nx::p5r::costumes {
 namespace {
+std::mutex& registry_update_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+std::array<uint8_t, Registry::kCharactersPerSet>& selected_asset_profiles() {
+    static std::array<uint8_t, Registry::kCharactersPerSet> profiles{};
+    return profiles;
+}
 std::atomic<std::shared_ptr<const Registry>>& registry_snapshot() {
     static std::atomic<std::shared_ptr<const Registry>> snapshot{std::make_shared<Registry>()};
     return snapshot;
