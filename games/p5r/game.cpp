@@ -11,8 +11,11 @@
 #include <ctime>
 #include <string>
 #include <mutex>
+#include <map>
+#include <memory>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <nx/game.h>
@@ -90,6 +93,7 @@ void fputs_logged(CPU& c) {
 uint64_t g_interval_setter = 0;  // the original setter (call(c, it))
 uint64_t g_main_base = 0;
 uint64_t g_itemtbl_parser = 0;  // main+0x89ff30, ITEM.TBL parser trampoline
+uint64_t g_item_name_getter = 0;  // main+0x88bfa0, NAME.TBL item-name lookup trampoline
 uint64_t g_model_path_formatter = 0;  // main+0xe22b30, native model path formatter trampoline
 uint64_t g_gap_path_formatters[3]{};  // main+0xe05fd0/e05ed0/e060d0
 std::atomic<uint8_t> g_virtual_outfits_state{0};  // 0=not started, 1=installing, 2=installed
@@ -491,6 +495,39 @@ void itemtbl_parser_hook(CPU& c) {
             return;
         }
     }
+}
+
+// NAME.TBL item-name lookup (main+0x88bfa0). Run 9 callers pass a 32-bit item ID
+// and consume the return value as a C string. Replacement strings must remain
+// valid because the game retains these pointers after the lookup returns.
+const char* cached_costume_item_name(uint16_t item_id, const std::string& name) {
+    using Key = std::pair<uint16_t, std::string>;
+    static std::mutex cache_mutex;
+    static std::map<Key, std::unique_ptr<char[]>> cache;
+    std::lock_guard lock(cache_mutex);
+
+    Key key{item_id, name};
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second.get();
+
+    auto storage = std::make_unique<char[]>(name.size() + 1);
+    std::memcpy(storage.get(), name.data(), name.size());
+    storage[name.size()] = '\0';
+    const char* result = storage.get();
+    cache.emplace(std::move(key), std::move(storage));
+    return result;
+}
+
+void costume_item_name_hook(CPU& c) {
+    const uint64_t raw_item_id = c.x[0];
+    if (raw_item_id <= 0xFFFFu) {
+        const uint16_t item_id = static_cast<uint16_t>(raw_item_id);
+        if (const auto name = p5r::costumes::resolve_item_name(item_id)) {
+            c.x[0] = reinterpret_cast<uint64_t>(cached_costume_item_name(item_id, *name));
+            return;
+        }
+    }
+    call(c, g_item_name_getter);
 }
 
 // MountRom invokes the mod-roots callback on the guest thread after releasing the HLE FS lock.
@@ -947,6 +984,7 @@ void game::after_init() {
 
         // Costume table integration must not depend on the optional frame-pacing hook.
         g_itemtbl_parser = hook_function(m->base + 0x89ff30, itemtbl_parser_hook);
+        g_item_name_getter = hook_function(m->base + 0x88bfa0, costume_item_name_hook);
         g_model_path_formatter = hook_function(m->base + 0xe22b30, costume_model_path_hook);
         g_gap_path_formatters[0] = hook_function(m->base + 0xe05fd0, gap_path_formatter_0);
         g_gap_path_formatters[1] = hook_function(m->base + 0xe05ed0, gap_path_formatter_1);
@@ -955,6 +993,8 @@ void game::after_init() {
             log("p5r costume framework: model path formatter hook unavailable; costume GMD redirection disabled");
         if (!g_itemtbl_parser)
             log("p5r costume framework: ITEM.TBL parser hook unavailable; virtual outfits remain disabled");
+        if (!g_item_name_getter)
+            log("p5r costume framework: NAME.TBL item-name hook unavailable; custom outfit names remain disabled");
         if (!g_gap_path_formatters[0] || !g_gap_path_formatters[1] || !g_gap_path_formatters[2])
             log("p5r costume framework: one or more GAP/EMT path formatter hooks unavailable");
 

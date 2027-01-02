@@ -529,3 +529,50 @@ HLE `nn::fs::OpenFile`. The HLE loose-file resolver remains as a fallback, but
 the primary CRI bind route is now the native multi-CPK binder. In-game
 verification is still required for P5R's CPK parser acceptance and exact path
 normalization; no build or workflow was run for this change.
+
+
+## Run 9 native consumer findings — item names and cut-in
+
+The Run 9 artifacts on `Rahmann04/mewmew/analysis` contain useful
+string-reference and decompilation evidence that was not included in the Run 15
+summary:
+
+- `main+0x88BFA0` (`FUN_710088bfa0`, 884 bytes) is called with an item ID by
+  `FUN_7100687430` and `FUN_710067BAF0`. Both callers consume its return as
+  a C string (one copies it with `strlen/memcpy`, the other passes it to the
+  text renderer). This is the native item-name lookup used by inventory UI.
+- `main+0x88BFC0` is a separate boolean predicate used by
+  `FUN_7100771110`; it is not proven to be the numeric item-count getter.
+- `FUN_7100771110` enumerates inventory records. It obtains an item record
+  through `FUN_7100869920`, reads the item ID from record word 1 and the
+  stored quantity from word 3, and uses `FUN_710088BFC0` as a filter.
+- `FUN_7100558260` is the cut-in resource state machine. It loads
+  `battle/cutin/bct_p_summon*.GMD` and constructs
+  `battle/cutin/bct_p_bc%04d.dds` paths. The decompilation does not establish
+  a character ID in its arguments, so it is not yet safe to apply a
+  character-specific costume redirect at this function alone.
+- `FUN_71007C1FB4` and `FUN_71007D3700` initialize the Equip and ItemList
+  UI components; they are UI constructors, not equipped-item setters.
+- `FUN_7100688FE0` and `FUN_710064EE30` are additional dynamic BCD/event
+  resource paths. Their state data does not yet establish the PC framework's
+  Futaba/Goodbye character selection contract.
+
+### Item-name integration
+
+The Android hook is now installed at `main+0x88BFA0`. It calls the existing
+registry adapter and returns a stable, process-lifetime C string for custom
+names and the framework's unused-outfit fallback label. Built-in outfits
+without an override and all ordinary items still call the original native
+NAME.TBL lookup. The string cache is mutex-protected because inventory UI
+resource requests may execute on different emulation threads.
+
+This is a source-level integration based on the Run 9 caller ABI and existing
+registry behavior. It has not been compiled or verified in-game.
+
+### Remaining evidence gaps
+
+The numeric item-count read/write path, the live equipped-item getter/setter
+and save/load consumers, character-aware cut-in/GUI/BCD redirection, music
+activation, and description BMD consumer remain separate tasks. Do not treat
+the Equip/ItemList UI constructors or the boolean item predicate as proof of
+those missing APIs.
