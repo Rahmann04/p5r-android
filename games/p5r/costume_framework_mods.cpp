@@ -5,6 +5,7 @@
 #include <cctype>
 #include <system_error>
 #include <iterator>
+#include <utility>
 
 namespace nx::p5r::costumes {
 namespace fs = std::filesystem;
