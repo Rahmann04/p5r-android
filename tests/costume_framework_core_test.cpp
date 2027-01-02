@@ -58,6 +58,10 @@ int main() {
     registry.apply_character_assets(Character::Joker, 1, {{"GUI/face.bin", "/mods/PackA/characters/Joker/1/gui/face.bin"},{"femulator/spd/face.spd", "/mods/PackA/characters/Joker/1/femulator/spd/face.spd"}});
     assert(registry.resolve_character_asset(Character::Joker, 1, "GUI\\face.bin") == "/mods/PackA/characters/Joker/1/gui/face.bin");
     assert(registry.resolve_character_asset(Character::Joker, 1, "FEMULATOR/SPD/face.spd") == "/mods/PackA/characters/Joker/1/femulator/spd/face.spd");
+    registry.apply_character_assets(Character::Joker, 1, {{"GUI/face.bin", "/mods/PackB/characters/Joker/1/gui/face.bin"}});
+    assert(registry.resolve_character_asset(Character::Joker, 1, "gui/face.bin") ==
+           "/mods/PackB/characters/Joker/1/gui/face.bin"); // Later roots overlay earlier roots.
+
     assert(!registry.resolve_character_asset(Character::Joker, 2, "GUI/face.bin"));
     assert(!registry.resolve_character_asset(Character::Joker, 17, "GUI/face.bin"));
     assert(!registry.resolve_character_asset(Character::Joker, 1, "../outside.bin"));
