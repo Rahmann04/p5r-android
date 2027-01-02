@@ -31,7 +31,7 @@ int main() {
     assert(registry.find(*first)->name == "Neon Suit");
     assert(registry.find(*first)->model_bind_path == "Joker/Neon Suit.gmd");
     CostumeConfig overlay; overlay.has_name=true; overlay.name="Configured Suit"; overlay.is_default=true;
-    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"Joker/Configured.gmd","/mods/PackB/Configured.gmd","", "", {}, true));
+    assert(registry.apply_mod_metadata(*first,"PackB",overlay,"Joker/Configured.gmd","/mods/PackB/Configured.gmd","", "", {}, true, {}));
     assert(registry.find(*first)->model_bind_path=="Joker/Configured.gmd");
     assert(registry.find(*first)->model_file_path=="/mods/PackB/Configured.gmd");
     assert(registry.find(*first)->name=="Configured Suit" && registry.find(*first)->config.is_default);
