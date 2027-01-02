@@ -417,3 +417,24 @@ or to describe source adapters as completed in-game features.
 The expanded 2,846-row outfit table now derives each row's equippable character bit from the immutable runtime registry at parse time. Built-in costumes disabled for a character and unregistered/unused mod slots receive a zero mask; registered enabled mod costumes receive only their owning character's mask. This follows the PC framework's active costume registry rather than exposing all 2,560 reserved mod rows as apparently equippable. The 32-byte row layout, 286-row base guard, native heap allocation and original-buffer retention are unchanged.
 
 This is a targeted correctness improvement to the ITEM.TBL adapter. It does not claim that native item-name/count, equipment setter/save-load, GAP/EMT or CRI backend consumers have been integrated.
+
+
+## ITEM.TBL refresh on mod-root rescan
+
+The HLE filesystem's MountRom path rescans mod roots, releases its filesystem lock,
+and then invokes the registered ModRootsCallback on the guest thread. The initial
+costume callback registration also immediately publishes roots already scanned.
+This establishes an existing runtime boundary for rebuilding the expanded
+outfit table without inventing a new native entry point.
+
+The ITEM.TBL integration now rebuilds the 2,846-row table from the newly published
+immutable registry after a later mod-root scan. It allocates and fills a replacement
+with the game's allocator, then swaps the table pointer/count globals only after
+the replacement is complete. The previous expanded allocation is retained because
+its native release site remains unmapped. The parser hook also tolerates a genuine
+subsequent parser invocation rather than treating the first successful expansion
+as a permanent one-shot.
+
+This addresses stale inventory availability after mod rescans. It does not solve
+native item-name/count consumers, equipment setter/save-load, GAP/EMT consumers,
+or the CRI backend path.
