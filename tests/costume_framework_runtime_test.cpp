@@ -78,6 +78,8 @@ int main() {
     assert(resolve_equipped(Character::Joker, 0x7FFF) == 0x711E);
     assert(resolve_runtime_asset("GUI/face.bin") == character_asset.string());
     assert(resolve_runtime_asset("CONTENT/shared.bin") == high_global_bind.string());
+    publish_equipped_costume(Character::Joker, 0x711E);
+    assert(resolve_runtime_asset("CONTENT/shared.bin") == local_bind.string());
     // The explicit-character adapter follows PC AddBind ordering: a costume-local
     // bind wins over the global bind, then the selected character profile is consulted.
     assert(resolve_costume_runtime_asset(Character::Joker, 0x711E, "CONTENT/shared.bin") == local_bind.string());

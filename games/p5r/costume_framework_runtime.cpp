@@ -18,6 +18,10 @@ std::mutex& registry_update_mutex() {
     static std::mutex mutex;
     return mutex;
 }
+std::array<uint16_t, Registry::kCharactersPerSet>& observed_equipped_costumes() {
+    static std::array<uint16_t, Registry::kCharactersPerSet> ids{};
+    return ids;
+}
 std::array<uint8_t, Registry::kCharactersPerSet>& selected_asset_profiles() {
     static std::array<uint8_t, Registry::kCharactersPerSet> profiles{};
     return profiles;
@@ -199,6 +203,12 @@ std::optional<std::string> resolve_runtime_model_file(const std::string& virtual
     return snapshot ? snapshot->resolve_model_file(virtual_path) : std::nullopt;
 }
 
+void publish_equipped_costume(Character character, uint16_t item_id) {
+    const uint8_t raw = static_cast<uint8_t>(character);
+    if (raw < 1 || raw > Registry::kCharactersPerSet) return;
+    observed_equipped_costumes()[raw - 1] = item_id;
+}
+
 std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path) {
     const auto snapshot = runtime_registry();
     if (!snapshot) return std::nullopt;
@@ -206,14 +216,30 @@ std::optional<std::string> resolve_runtime_asset(const std::string& virtual_path
     // Costume model paths are exact registry-owned virtual paths; reject collisions in Registry.
     if (auto model = snapshot->resolve_model_file(virtual_path)) return model;
 
-    // Global bind files have the same precedence as the PC framework's global AddBind map.
+    // Costume-local AddBind payloads are scoped by the currently equipped item.
+    // IDs are published by the native model request hook; no guessed save-data
+    // pointer is dereferenced from the filesystem thread.
+    std::optional<std::string> match;
+    for (uint8_t i = 1; i <= Registry::kCharactersPerSet; ++i) {
+        const auto character = static_cast<Character>(i);
+        const uint16_t observed = observed_equipped_costumes()[i - 1];
+        if (observed) {
+            if (auto costume = snapshot->resolve_bind_asset(
+                    snapshot->resolve_equipped(character, observed), virtual_path)) {
+                if (match && *match != *costume) return std::nullopt;
+                match = std::move(costume);
+            }
+        }
+    }
+    if (match) return match;
+
+    // Global binds follow costume-local binds, matching the PC CostumeRegistry's
+    // per-costume AddBind registration model.
     if (auto global = snapshot->resolve_global_bind_asset(virtual_path))
         return global;
 
     // Character profile payloads share the game's virtual namespace. Resolve only when
-    // exactly one selected profile owns this path; ambiguous matches must fall through
-    // to the original game asset rather than choosing an arbitrary character's file.
-    std::optional<std::string> match;
+    // exactly one selected profile owns this path; ambiguous matches must fall through.
     for (uint8_t i = 1; i <= Registry::kCharactersPerSet; ++i) {
         const auto character = static_cast<Character>(i);
         const uint8_t profile = snapshot->character_asset_profile(character);

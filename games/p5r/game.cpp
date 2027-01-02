@@ -803,13 +803,15 @@ void costume_model_path_hook(CPU& c) {
     if (!snapshot) return;
     const auto* record = snapshot->find(candidate_id);
     if (!record || record->character != character || !record->enabled) return;
+    p5r::costumes::publish_equipped_costume(character, candidate_id);
     const auto model = p5r::costumes::resolve_model(candidate_id);
     if (!model || model->virtual_path.empty() || model->virtual_path.size() >= 0x100) return;
 
     // The original formatter has already initialized the caller-owned path buffer.
     // The generated PC-style model bind path is shorter than the formatter's bounded
     // path buffer in current layouts; retain a strict cap to avoid unbounded writes.
-    std::memcpy(reinterpret_cast<void*>(out), model->virtual_path.c_str(), model->virtual_path.size() + 1);
+    for (size_t i = 0; i <= model->virtual_path.size(); ++i)
+        st<uint8_t>(out + i, static_cast<uint8_t>(model->virtual_path[i]));
 }
 
 void game::after_init() {

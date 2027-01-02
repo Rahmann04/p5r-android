@@ -269,3 +269,18 @@ capacity are still hypotheses from the existing native audit, not verified
 contracts. The hook is narrowly guarded and must be checked in-game. CRI paths
 that bypass HLE `nn::fs::OpenFile` will still need a separate backend adapter.
 No decompilation, build, or test execution was performed.
+
+
+## Equipped-context bind routing
+
+The native model-path hook now publishes a validated outfit ID into a per-character
+runtime slot. The filesystem resolver consults these observed IDs when resolving
+costume-local bind paths, then falls back to global binds and selected character
+profiles. This connects the existing costume-local bind registry to the HLE loose-file
+open path without reading guessed save-data addresses from an unrelated thread.
+
+This is an observed runtime context, not a verified game save/equipment getter:
+the model formatter's 16-bit field is still assumed to be the item ID. The ID is
+published only after the registry confirms the exact character and active record.
+The model-path hook also writes through the emulator guest-memory accessor rather
+than treating a guest address as a host pointer.
