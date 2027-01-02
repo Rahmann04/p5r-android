@@ -314,3 +314,28 @@ Verification added:
 - registry test checks that the bind manifest survives metadata application.
 
 These test sources have not yet been compiled or executed. No APK build or Ghidra run was started.
+
+
+## Native fork audit update — 2027-01-02
+
+The scanner-to-registry handoff was corrected in the native fork:
+
+- Per-costume `bind/` files are now copied from the discovery manifest into each persistent `CostumeRecord::bind_assets` map. The map keys are CRI-relative paths and values are Android host paths.
+- Both supported global bind roots (`romfs/bind` and `romfs/costumes/bind`) are recursively enumerated and retained in the registry-wide global bind map.
+- Root processing follows LayeredFS low-to-high order; later roots overwrite matching virtual paths, preserving higher-priority mod precedence.
+- Tests were extended for per-costume and global bind manifest retention.
+- The registry remains metadata only. These changes do not install files into the game's CRI binder and must not be described as functional in-game loose-file binding.
+
+The PC framework's dependency filter (`ModDependencies.Contains("P5R.CostumeFramework")`) has no direct equivalent in the current Android mod-root API. Do not infer framework ownership solely from a folder name in a way that changes ordinary LayeredFS behavior. A native opt-in marker/metadata contract must be defined and integrated with the fork's mod manager before claiming dependency parity.
+
+Remaining native blockers:
+- CRI loose-file binder registration and lifetime/priority semantics.
+- Native character asset emulation for SPD/BF/PAK payloads.
+- ITEM.TBL virtual outfit section and menu consumers.
+- Equipment/save-load hooks.
+- GMD, weapon, GUI, cut-in, AOA/Futaba and animation hooks.
+- Music and battle-theme service.
+
+No PC x64 signatures or PC hook implementations are to be copied into Android. Native hooks require verified P5R 1.0.0 ARM64 addresses, ABI/register contracts, and object layouts. Until those are established, the native port must keep the affected integration points isolated and inactive.
+
+Verification status for this update: source-level changes committed; unit tests and Android build have not been executed. No workflow was dispatched.
