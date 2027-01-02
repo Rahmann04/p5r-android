@@ -137,3 +137,18 @@ No runtime code, build, test, or workflow was changed/run during this audit.
 Compared the PC source implementation at `T-PoseRatkechi/P5R.CostumeFramework` commit `b15e9df1a49bc1ca835c5612e8bf1069f97519c7` against the Switch Run 15 artifact. The PC virtual outfit data is 2,846 x 0x20-byte entries. Switch `0x710089FF30` parses a seventh 0x20-stride ITEM.TBL section at `0x71022AB5B0` / `0x71022AB4F8`; PC source says the original outfit section is 9,152 bytes (286 records). This is a high-confidence structural candidate, not a confirmed semantic mapping because the Switch count and consumers were not exported. Full comparison: [COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md](COSTUME_FRAMEWORK_PC_TO_SWITCH_MAP.md).
 
 The PC VirtualOutfitsHook changes the section pointer and size during table parsing. The native parser is the relevant table-injection candidate; `0x7100E22B30` is only a lower-level path formatter and is not established as a semantic/ABI match for PC LoadAsset. Native equipment GET/SET/save-load and CRI backend lifecycle remain unresolved. No runtime hook was added.
+
+
+## Updated result: Costume Framework CRI route
+
+The earlier audit concluded that the loose-file callback only covered HLE
+`nn::fs::OpenFile` and did not establish a CRI backend route. The fork's native
+CRI CPK binder was then used as the missing integration point: mod scanning
+now builds a CRI-compatible overlay CPK from Costume Framework AddBind assets,
+and the multi-CPK hook binds it ahead of ordinary mod CPKs. The game's native
+binder therefore owns the file lookup and handle lifecycle; the implementation
+does not fabricate CRI file handles.
+
+Remaining validation is limited to confirming the generated CPK is accepted by
+the P5R runtime and that the native path normalizer resolves the emitted
+costume-relative names exactly as expected.

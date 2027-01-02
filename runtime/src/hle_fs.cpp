@@ -4,6 +4,7 @@
 //   cache: -> private/user/cache<index>
 #include <cctype>
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +14,8 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <limits>
+#include <set>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -697,7 +700,7 @@ fs::path mod_file(const std::string& rel);
 std::atomic<bool> g_multi_cpk_active{false};
 bool is_patch_cpk_rel(const std::string& rel);
 bool game_patch_cpk_exists();
-fs::path mod_file_lowest(const std::string& rel);
+fs::path costume_cpk_path();
 
 // "mount:/a/b" -> host path; empty when the mount is unknown.
 fs::path resolve(const std::string& guest) {
@@ -711,7 +714,10 @@ fs::path resolve(const std::string& guest) {
     if (m == "rom" || g_image_mounts.count(m)) {
         if (g_multi_cpk_active.load(std::memory_order_acquire) && is_patch_cpk_rel(rest)) {
             if (!game_patch_cpk_exists()) {
-                if (fs::path mp = mod_file_lowest(rest); !mp.empty()) return mp;
+                const fs::path generated = costume_cpk_path();
+                std::error_code ec;
+                if (fs::is_regular_file(generated, ec)) return generated;
+                if (fs::path mp = mod_file(rest); !mp.empty()) return mp;
             }
         } else if (fs::path mp = mod_file(rest); !mp.empty()) {
             return mp;
@@ -759,11 +765,14 @@ bool is_patch_cpk_rel(const std::string& rel) {
 }
 
 bool game_patch_cpk_exists() {
-    const nxi::GameImage* img = game_image();
-    if (!img) return false;
-    const auto* e = img->find("CPK/PATCH1.CPK");
-    if (!e) e = img->find("cpk/patch1.cpk");
-    return e && !e->dir;
+    if (const nxi::GameImage* img = game_image()) {
+        const auto* e = img->find("CPK/PATCH1.CPK");
+        if (!e) e = img->find("cpk/patch1.cpk");
+        if (e && !e->dir) return true;
+    }
+    std::error_code ec;
+    const fs::path extracted = find_case_insensitive(data_root() / "extract" / "romfs", "CPK/PATCH1.CPK");
+    return !extracted.empty() && fs::is_regular_file(extracted, ec);
 }
 
 fs::path find_case_insensitive(const fs::path& base, const std::string& rel) {
@@ -958,17 +967,380 @@ fs::path mod_file(const std::string& rel) {
     return {};
 }
 
-// The lowest-priority mod file; used as the seed archive only when the game has no original PATCH1.CPK.
-fs::path mod_file_lowest(const std::string& rel) {
-    if (g_mod_roots.empty() || rel.empty() || !safe_rel(rel)) return {};
-    std::error_code ec;
-    for (const auto& root : g_mod_roots) {
-        fs::path p = root / fs::u8path(rel);
-        if (fs::is_regular_file(p, ec)) return p;
-        fs::path ci = find_case_insensitive(root, rel);
-        if (!ci.empty() && fs::is_regular_file(ci, ec)) return ci;
+constexpr uint64_t kCostumeCpkTocOffset = 0x800;
+constexpr uint64_t kCostumeCpkAlignment = 0x800;
+
+fs::path costume_cpk_path() {
+    return data_root() / "costume_framework" / "CostumeFramework.cpk";
+}
+
+struct UtfValue {
+    uint8_t type = 0;
+    uint64_t number = 0;
+    std::string text;
+    std::vector<uint8_t> bytes;
+};
+struct UtfColumn {
+    std::string name;
+    uint8_t type = 0;
+    uint8_t storage = 0x10; // 0x10 none, 0x30 constant, 0x50 per-row
+    std::vector<UtfValue> rows;
+    UtfValue constant;
+};
+
+UtfValue utf_u16(uint16_t value) { return UtfValue{0x02, value, {}, {}}; }
+UtfValue utf_u32(uint32_t value) { return UtfValue{0x04, value, {}, {}}; }
+UtfValue utf_u64(uint64_t value) { return UtfValue{0x06, value, {}, {}}; }
+UtfValue utf_string(std::string value) { return UtfValue{0x0A, 0, std::move(value), {}}; }
+UtfValue utf_data(std::vector<uint8_t> value) { return UtfValue{0x0B, 0, {}, std::move(value)}; }
+UtfColumn utf_empty(std::string name, uint8_t type) {
+    UtfColumn column; column.name = std::move(name); column.type = type; return column;
+}
+UtfColumn utf_rows(std::string name, uint8_t type, std::vector<UtfValue> values) {
+    UtfColumn column; column.name = std::move(name); column.type = type;
+    column.storage = 0x50; column.rows = std::move(values); return column;
+}
+UtfColumn utf_constant(std::string name, uint8_t type, UtfValue value) {
+    UtfColumn column; column.name = std::move(name); column.type = type;
+    column.storage = 0x30; column.constant = std::move(value); return column;
+}
+void utf_be16(std::vector<uint8_t>& out, uint16_t value) {
+    out.push_back(uint8_t(value >> 8)); out.push_back(uint8_t(value));
+}
+void utf_be32(std::vector<uint8_t>& out, uint32_t value) {
+    out.push_back(uint8_t(value >> 24)); out.push_back(uint8_t(value >> 16));
+    out.push_back(uint8_t(value >> 8)); out.push_back(uint8_t(value));
+}
+void utf_be64(std::vector<uint8_t>& out, uint64_t value) {
+    for (int shift = 56; shift >= 0; shift -= 8) out.push_back(uint8_t(value >> shift));
+}
+void utf_le64(std::vector<uint8_t>& out, uint64_t value) {
+    for (int shift = 0; shift < 64; shift += 8) out.push_back(uint8_t(value >> shift));
+}
+uint64_t costume_align_up(uint64_t value, uint64_t alignment) {
+    return (value + alignment - 1) / alignment * alignment;
+}
+bool utf_add_string(const std::string& value, std::vector<uint8_t>& strings,
+                    std::map<std::string, uint32_t>& offsets) {
+    if (offsets.contains(value)) return true;
+    if (strings.size() > std::numeric_limits<uint32_t>::max()) return false;
+    offsets.emplace(value, static_cast<uint32_t>(strings.size()));
+    strings.insert(strings.end(), value.begin(), value.end());
+    strings.push_back(0);
+    return true;
+}
+size_t utf_value_size(uint8_t type) {
+    switch (type) {
+        case 0x02: return 2;
+        case 0x04: case 0x0A: return 4;
+        case 0x06: case 0x0B: return 8;
+        default: return 0;
     }
-    return {};
+}
+bool utf_encode_value(std::vector<uint8_t>& out, const UtfValue& value, uint8_t type,
+                      const std::map<std::string, uint32_t>& strings,
+                      std::vector<uint8_t>& data) {
+    if (value.type != type) return false;
+    switch (type) {
+        case 0x02: utf_be16(out, static_cast<uint16_t>(value.number)); return true;
+        case 0x04: utf_be32(out, static_cast<uint32_t>(value.number)); return true;
+        case 0x06: utf_be64(out, value.number); return true;
+        case 0x0A: {
+            auto it = strings.find(value.text);
+            if (it == strings.end()) return false;
+            utf_be32(out, it->second); return true;
+        }
+        case 0x0B: {
+            if (data.size() > std::numeric_limits<uint32_t>::max() ||
+                value.bytes.size() > std::numeric_limits<uint32_t>::max()) return false;
+            utf_be32(out, static_cast<uint32_t>(data.size()));
+            utf_be32(out, static_cast<uint32_t>(value.bytes.size()));
+            data.insert(data.end(), value.bytes.begin(), value.bytes.end());
+            return true;
+        }
+        default: return false;
+    }
+}
+bool build_utf_table(const std::string& table_name, size_t row_count,
+                     const std::vector<UtfColumn>& columns, std::vector<uint8_t>& result) {
+    if (columns.size() > std::numeric_limits<uint16_t>::max() ||
+        row_count > std::numeric_limits<uint32_t>::max()) return false;
+    std::vector<uint8_t> strings, data, descriptors, row_bytes;
+    std::map<std::string, uint32_t> string_offsets;
+    if (!utf_add_string("<NULL>", strings, string_offsets) ||
+        !utf_add_string(table_name, strings, string_offsets)) return false;
+    for (const auto& column : columns) {
+        if (!utf_add_string(column.name, strings, string_offsets)) return false;
+        if (column.storage == 0x30 && column.type == 0x0A &&
+            !utf_add_string(column.constant.text, strings, string_offsets)) return false;
+        if (column.storage == 0x50) {
+            if (column.rows.size() != row_count) return false;
+            if (column.type == 0x0A)
+                for (const auto& value : column.rows)
+                    if (!utf_add_string(value.text, strings, string_offsets)) return false;
+        }
+    }
+    for (const auto& column : columns) {
+        descriptors.push_back(uint8_t(column.storage | column.type));
+        utf_be32(descriptors, string_offsets[column.name]);
+        if (column.storage == 0x30 &&
+            !utf_encode_value(descriptors, column.constant, column.type, string_offsets, data))
+            return false;
+    }
+    size_t row_length = 0;
+    for (const auto& column : columns)
+        if (column.storage == 0x50) {
+            const size_t n = utf_value_size(column.type);
+            if (!n || row_length > std::numeric_limits<uint16_t>::max() - n) return false;
+            row_length += n;
+        }
+    row_bytes.reserve(row_length * row_count);
+    for (size_t row = 0; row < row_count; ++row)
+        for (const auto& column : columns)
+            if (column.storage == 0x50 &&
+                !utf_encode_value(row_bytes, column.rows[row], column.type, string_offsets, data))
+                return false;
+
+    const size_t rows_offset = 0x20 + descriptors.size();
+    const size_t strings_offset = rows_offset + row_bytes.size();
+    const size_t data_offset = strings_offset + strings.size();
+    const size_t table_size = static_cast<size_t>(costume_align_up(data_offset + data.size(), 8));
+    if (table_size < 8 || table_size - 8 > std::numeric_limits<uint32_t>::max() ||
+        rows_offset < 8 || strings_offset < 8 || data_offset < 8) return false;
+
+    result.clear();
+    result.reserve(table_size);
+    result.insert(result.end(), {'@','U','T','F'});
+    utf_be32(result, static_cast<uint32_t>(table_size - 8));
+    utf_be32(result, static_cast<uint32_t>(rows_offset - 8));
+    utf_be32(result, static_cast<uint32_t>(strings_offset - 8));
+    utf_be32(result, static_cast<uint32_t>(data_offset - 8));
+    utf_be32(result, string_offsets[table_name]);
+    utf_be16(result, static_cast<uint16_t>(columns.size()));
+    utf_be16(result, static_cast<uint16_t>(row_length));
+    utf_be32(result, static_cast<uint32_t>(row_count));
+    result.insert(result.end(), descriptors.begin(), descriptors.end());
+    result.insert(result.end(), row_bytes.begin(), row_bytes.end());
+    result.insert(result.end(), strings.begin(), strings.end());
+    result.insert(result.end(), data.begin(), data.end());
+    result.resize(table_size, 0);
+    return true;
+}
+std::vector<uint8_t> build_cpk_chunk(const char magic[4], const std::vector<uint8_t>& table) {
+    std::vector<uint8_t> chunk;
+    chunk.reserve(16 + table.size());
+    chunk.insert(chunk.end(), magic, magic + 4);
+    chunk.insert(chunk.end(), {0xFF, 0, 0, 0});
+    utf_le64(chunk, table.size());
+    chunk.insert(chunk.end(), table.begin(), table.end());
+    return chunk;
+}
+bool normalize_cpk_virtual_path(std::string& path) {
+    if (path.empty() || path.front() == '/' || path.front() == '\\') return false;
+    std::string component;
+    for (char& ch : path) {
+        if (ch == '\\') ch = '/';
+        const unsigned char raw = static_cast<unsigned char>(ch);
+        if (ch == ':') return false;
+        if (ch == '/') {
+            if (component.empty() || component == "." || component == "..") return false;
+            component.clear();
+        } else {
+            if (raw < 0x20) return false;
+            component.push_back(ch);
+        }
+    }
+    return !component.empty() && component != "." && component != "..";
+}
+struct CostumeCpkEntry {
+    std::string virtual_path, dir_name, file_name;
+    fs::path host_path;
+    uint32_t file_size = 0, id = 0;
+    uint64_t file_offset = 0;
+};
+bool build_costume_cpk(const std::vector<std::pair<std::string, std::string>>& input) {
+    const fs::path output_path = costume_cpk_path();
+    const fs::path temp_path = output_path.string() + ".tmp";
+    std::error_code ec;
+    std::map<std::string, CostumeCpkEntry> unique;
+    for (const auto& [raw_virtual, raw_host] : input) {
+        std::string virtual_path = raw_virtual;
+        if (!normalize_cpk_virtual_path(virtual_path) || raw_host.empty()) continue;
+        std::string key = virtual_path;
+        for (char& ch : key) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        fs::path host = fs::u8path(raw_host);
+        if (!fs::is_regular_file(host, ec)) continue;
+        const uintmax_t size = fs::file_size(host, ec);
+        if (ec || size > std::numeric_limits<uint32_t>::max()) { ec.clear(); continue; }
+        const size_t slash = virtual_path.find_last_of('/');
+        CostumeCpkEntry entry;
+        entry.virtual_path = virtual_path;
+        entry.dir_name = slash == std::string::npos ? std::string{} : virtual_path.substr(0, slash);
+        entry.file_name = slash == std::string::npos ? virtual_path : virtual_path.substr(slash + 1);
+        entry.host_path = std::move(host);
+        entry.file_size = static_cast<uint32_t>(size);
+        unique.insert_or_assign(key, std::move(entry));
+    }
+    if (unique.empty()) {
+        fs::remove(output_path, ec);
+        fs::remove(temp_path, ec);
+        return true;
+    }
+    std::vector<CostumeCpkEntry> entries;
+    entries.reserve(unique.size());
+    uint32_t next_id = 0;
+    for (auto& [key, entry] : unique) {
+        entry.id = next_id++;
+        entries.push_back(std::move(entry));
+    }
+    auto build_toc = [&](std::vector<uint8_t>& table) {
+        std::vector<UtfValue> dirs, names, sizes, extracts, offsets, ids;
+        dirs.reserve(entries.size()); names.reserve(entries.size()); sizes.reserve(entries.size());
+        extracts.reserve(entries.size()); offsets.reserve(entries.size()); ids.reserve(entries.size());
+        for (const auto& entry : entries) {
+            dirs.push_back(utf_string(entry.dir_name));
+            names.push_back(utf_string(entry.file_name));
+            sizes.push_back(utf_u32(entry.file_size));
+            extracts.push_back(utf_u32(entry.file_size));
+            offsets.push_back(utf_u64(entry.file_offset));
+            ids.push_back(utf_u32(entry.id));
+        }
+        std::vector<UtfColumn> columns;
+        columns.push_back(utf_rows("DirName", 0x0A, std::move(dirs)));
+        columns.push_back(utf_rows("FileName", 0x0A, std::move(names)));
+        columns.push_back(utf_rows("FileSize", 0x04, std::move(sizes)));
+        columns.push_back(utf_rows("ExtractSize", 0x04, std::move(extracts)));
+        columns.push_back(utf_rows("FileOffset", 0x06, std::move(offsets)));
+        columns.push_back(utf_rows("ID", 0x04, std::move(ids)));
+        columns.push_back(utf_constant("UserString", 0x0A, utf_string("<NULL>")));
+        return build_utf_table("CpkTocInfo", entries.size(), columns, table);
+    };
+
+    std::vector<uint8_t> placeholder_toc;
+    if (!build_toc(placeholder_toc)) return false;
+    const uint64_t content_offset = costume_align_up(
+        kCostumeCpkTocOffset + 16 + placeholder_toc.size(), kCostumeCpkAlignment);
+    fs::create_directories(output_path.parent_path(), ec);
+    if (ec) return false;
+    fs::remove(temp_path, ec);
+    ec.clear();
+    std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.seekp(static_cast<std::streamoff>(content_offset));
+    std::array<char, 0x800> zeros{};
+    uint64_t packed_size = 0, extracted_size = 0;
+    for (auto& entry : entries) {
+        const std::streamoff absolute = out.tellp();
+        if (absolute < 0 || uint64_t(absolute) < kCostumeCpkTocOffset) { out.close(); fs::remove(temp_path, ec); return false; }
+        entry.file_offset = uint64_t(absolute) - kCostumeCpkTocOffset;
+        std::ifstream source(entry.host_path, std::ios::binary);
+        if (!source) { out.close(); fs::remove(temp_path, ec); return false; }
+        std::array<char, 1 << 16> buffer{};
+        uint64_t copied = 0;
+        while (source) {
+            source.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            const std::streamsize got = source.gcount();
+            if (got > 0) {
+                out.write(buffer.data(), got);
+                copied += static_cast<uint64_t>(got);
+            }
+        }
+        if (!source.eof() || copied != entry.file_size || !out) {
+            out.close(); fs::remove(temp_path, ec); return false;
+        }
+        packed_size += copied;
+        extracted_size += copied;
+        const std::streamoff current_pos = static_cast<std::streamoff>(out.tellp());
+        if (current_pos < 0) { out.close(); fs::remove(temp_path, ec); return false; }
+        const uint64_t next = costume_align_up(static_cast<uint64_t>(current_pos), kCostumeCpkAlignment);
+        uint64_t pad = next - static_cast<uint64_t>(current_pos);
+        while (pad) {
+            const size_t chunk = static_cast<size_t>(std::min<uint64_t>(pad, zeros.size()));
+            out.write(zeros.data(), static_cast<std::streamsize>(chunk));
+            pad -= chunk;
+        }
+    }
+    const std::streamoff content_end_pos = out.tellp();
+    if (content_end_pos < 0) { out.close(); fs::remove(temp_path, ec); return false; }
+    const uint64_t content_size = uint64_t(content_end_pos) - content_offset;
+
+    std::vector<uint8_t> toc_table;
+    if (!build_toc(toc_table)) { out.close(); fs::remove(temp_path, ec); return false; }
+    const std::vector<uint8_t> toc_chunk = build_cpk_chunk("TOC ", toc_table);
+
+    const uint64_t enabled_packed = extracted_size * 2;
+    const uint64_t enabled_data = extracted_size + packed_size;
+    const uint16_t align16 = static_cast<uint16_t>(kCostumeCpkAlignment);
+    std::vector<UtfColumn> header_columns;
+    header_columns.push_back(utf_rows("UpdateDateTime",0x06,{utf_u64(0)}));
+    header_columns.push_back(utf_empty("FileSize",0x06));
+    header_columns.push_back(utf_rows("ContentOffset",0x06,{utf_u64(content_offset)}));
+    header_columns.push_back(utf_rows("ContentSize",0x06,{utf_u64(content_size)}));
+    header_columns.push_back(utf_rows("TocOffset",0x06,{utf_u64(kCostumeCpkTocOffset)}));
+    header_columns.push_back(utf_rows("TocSize",0x06,{utf_u64(toc_chunk.size())}));
+    header_columns.push_back(utf_empty("TocCrc",0x04));
+    header_columns.push_back(utf_empty("HtocOffset",0x06));
+    header_columns.push_back(utf_empty("HtocSize",0x06));
+    header_columns.push_back(utf_empty("EtocOffset",0x06));
+    header_columns.push_back(utf_empty("EtocSize",0x06));
+    header_columns.push_back(utf_empty("ItocOffset",0x06));
+    header_columns.push_back(utf_empty("ItocSize",0x06));
+    header_columns.push_back(utf_empty("ItocCrc",0x04));
+    header_columns.push_back(utf_empty("GtocOffset",0x06));
+    header_columns.push_back(utf_empty("GtocSize",0x06));
+    header_columns.push_back(utf_empty("GtocCrc",0x04));
+    header_columns.push_back(utf_empty("HgtocOffset",0x06));
+    header_columns.push_back(utf_empty("HgtocSize",0x06));
+    header_columns.push_back(utf_rows("EnabledPackedSize",0x06,{utf_u64(enabled_packed)}));
+    header_columns.push_back(utf_rows("EnabledDataSize",0x06,{utf_u64(enabled_data)}));
+    header_columns.push_back(utf_empty("TotalDataSize",0x06));
+    header_columns.push_back(utf_empty("Tocs",0x04));
+    header_columns.push_back(utf_rows("Files",0x04,{utf_u32(static_cast<uint32_t>(entries.size()))}));
+    header_columns.push_back(utf_rows("Groups",0x04,{utf_u32(0)}));
+    header_columns.push_back(utf_rows("Attrs",0x04,{utf_u32(0)}));
+    header_columns.push_back(utf_empty("TotalFiles",0x04));
+    header_columns.push_back(utf_empty("Directories",0x04));
+    header_columns.push_back(utf_empty("Updates",0x04));
+    header_columns.push_back(utf_rows("Version",0x02,{utf_u16(7)}));
+    header_columns.push_back(utf_rows("Revision",0x02,{utf_u16(11)}));
+    header_columns.push_back(utf_rows("Align",0x02,{utf_u16(align16)}));
+    header_columns.push_back(utf_rows("Sorted",0x02,{utf_u16(0)}));
+    header_columns.push_back(utf_rows("EnableFileName",0x02,{utf_u16(1)}));
+    header_columns.push_back(utf_empty("EID",0x02));
+    header_columns.push_back(utf_rows("CpkMode",0x04,{utf_u32(1)}));
+    header_columns.push_back(utf_rows("Tvers",0x0A,{utf_string("CPKMC2.45.00, DLL3.15.00")}));
+    header_columns.push_back(utf_empty("Comment",0x0A));
+    header_columns.push_back(utf_rows("Codec",0x04,{utf_u32(0)}));
+    header_columns.push_back(utf_rows("DpkItoc",0x04,{utf_u32(0)}));
+    header_columns.push_back(utf_rows("EnableTocCrc",0x02,{utf_u16(0)}));
+    header_columns.push_back(utf_rows("EnableFileCrc",0x02,{utf_u16(0)}));
+    header_columns.push_back(utf_rows("CrcMode",0x04,{utf_u32(0)}));
+    header_columns.push_back(utf_rows("CrcTable",0x0B,{utf_data({})}));
+    std::vector<uint8_t> header_table;
+    if (!build_utf_table("CpkHeader", 1, header_columns, header_table)) {
+        out.close(); fs::remove(temp_path, ec); return false;
+    }
+    const std::vector<uint8_t> header_chunk = build_cpk_chunk("CPK ", header_table);
+    if (header_chunk.size() > kCostumeCpkTocOffset - 6) {
+        out.close(); fs::remove(temp_path, ec); return false;
+    }
+    out.seekp(0);
+    out.write(reinterpret_cast<const char*>(header_chunk.data()), static_cast<std::streamsize>(header_chunk.size()));
+    out.seekp(static_cast<std::streamoff>(kCostumeCpkTocOffset - 6));
+    out.write("(c)CRI", 6);
+    out.seekp(static_cast<std::streamoff>(kCostumeCpkTocOffset));
+    out.write(reinterpret_cast<const char*>(toc_chunk.data()), static_cast<std::streamsize>(toc_chunk.size()));
+    out.flush();
+    const bool ok = bool(out);
+    out.close();
+    if (!ok) { fs::remove(temp_path, ec); return false; }
+    fs::rename(temp_path, output_path, ec);
+    if (ec) {
+        ec.clear(); fs::remove(output_path, ec); ec.clear();
+        fs::rename(temp_path, output_path, ec);
+    }
+    if (ec) { fs::remove(temp_path, ec); return false; }
+    return true;
 }
 
 // CRI receives a normal Switch-style mount path. The HLE sd: mount maps it to the selected Android data root.
@@ -976,7 +1348,11 @@ std::vector<std::string> mod_cpk_guest_paths() {
     std::lock_guard lk(g_fs);
     std::vector<std::string> paths;
     std::unordered_map<std::string, bool> seen;
+    std::error_code generated_ec;
+    if (fs::is_regular_file(costume_cpk_path(), generated_ec))
+        paths.push_back("sd:/costume_framework/CostumeFramework.cpk");
     // CRI searches equal-priority binds in bind order: highest-priority mods must bind first.
+    // The generated Costume Framework overlay is first so its PC AddBind paths win.
     for (auto it = g_mod_roots.rbegin(); it != g_mod_roots.rend(); ++it) {
         const auto& root = *it;
         fs::path cpk = find_case_insensitive(root, "CPK/PATCH1.CPK");
@@ -1021,8 +1397,10 @@ bool is_patch_cpk_guest_path(const std::string& path) {
     return key == "cpk/patch1.cpk" || key.ends_with("/cpk/patch1.cpk");
 }
 
-// CRI's binder accepts multiple independent CPK sources. Preserve the game's own bind, then append every mod archive
-// in the existing LayeredFS priority order. No archive is merged, copied, or unpacked.
+// CRI's native binder accepts multiple independent CPK sources. Preserve the game's
+// own bind, then bind the generated Costume Framework loose-asset overlay first,
+// followed by regular mod archives in LayeredFS priority order. Source mods remain
+// untouched; only the generated overlay is packed once during mod scanning.
 void cpk_bind_hook(CPU& c) {
     const uint64_t binder = c.x[0];
     std::string source_path;
@@ -1045,23 +1423,40 @@ void cpk_bind_hook(CPU& c) {
     }
 
     const std::vector<std::string> paths = mod_cpk_guest_paths();
-    const size_t first = game_patch_cpk_exists() ? 0 : 1;  // if absent, the first mod was opened as the seed archive.
+    // With no game PATCH1.CPK, HLE opens the generated overlay first when present;
+    // otherwise it opens the highest-priority mod archive. Skip that exact seed.
+    // Remaining archives stay highest-to-lowest, so first-bind-wins keeps priority.
+    std::string seed_guest;
+    if (!game_patch_cpk_exists()) {
+        std::error_code ec;
+        if (fs::is_regular_file(costume_cpk_path(), ec)) {
+            seed_guest = "sd:/costume_framework/CostumeFramework.cpk";
+        } else {
+            const fs::path seed = mod_file("cpk/patch1.cpk");
+            if (!seed.empty()) {
+                const fs::path rel = seed.lexically_relative(data_root());
+                if (!rel.empty() && !rel.is_absolute()) seed_guest = "sd:/" + utf8(rel);
+            }
+        }
+        for (char& ch : seed_guest) if (ch == '\\') ch = '/';
+    }
     size_t guest_bytes = 0;
-    for (size_t i = first; i < paths.size(); ++i) guest_bytes += paths[i].size() + 1;
+    for (const auto& path : paths) if (path != seed_guest) guest_bytes += path.size() + 1;
     if (guest_bytes) {
         // Guest CRI code cannot dereference std::string::c_str() from the host heap. Copy all paths into guest memory.
         const uint64_t guest_buffer = kernel_alloc(guest_bytes, 8);
         size_t offset = 0;
-        for (size_t i = first; i < paths.size(); ++i) {
-            const size_t length = paths[i].size() + 1;
+        for (const auto& path : paths) {
+            if (path == seed_guest) continue;
+            const size_t length = path.size() + 1;
             const uint64_t guest_path = guest_buffer + offset;
-            std::memcpy(reinterpret_cast<void*>(guest_path), paths[i].c_str(), length);
+            std::memcpy(reinterpret_cast<void*>(guest_path), path.c_str(), length);
             c.x[0] = binder;
             c.x[1] = guest_path;
             call(c, g_original_cpk_bind);
             const int result = int32_t(c.x[0]);
-            log("fs: CRI mod CPK bind %s -> %d", paths[i].c_str(), result);
-            if (result != 1) log("fs: CRI mod CPK skipped after bind failure: %s", paths[i].c_str());
+            log("fs: CRI mod CPK bind %s -> %d", path.c_str(), result);
+            if (result != 1) log("fs: CRI mod CPK skipped after bind failure: %s", path.c_str());
             offset += length;
         }
     }
@@ -1216,8 +1611,18 @@ void GetEntryType(CPU& c) {  // (DirectoryEntryType* out, path)
     }
     if (std::string rel; image_rel(guest, rel)) {
         if (g_multi_cpk_active.load(std::memory_order_acquire) && is_patch_cpk_rel(rel)) {
-            const nxi::GameImage::Entry* patch = game_image()->find(rel);
-            if ((patch && !patch->dir) || (!patch && !mod_file_lowest(rel).empty())) {
+            const nxi::GameImage* image = game_image();
+            const nxi::GameImage::Entry* patch = image ? image->find(rel) : nullptr;
+            bool patch_exists = patch && !patch->dir;
+            if (!patch_exists) {
+                const fs::path extracted = find_case_insensitive(
+                    data_root() / "extract" / "romfs", rel);
+                std::error_code ec;
+                patch_exists = !extracted.empty() && fs::is_regular_file(extracted, ec);
+                if (!patch_exists) patch_exists = !mod_file(rel).empty();
+                if (!patch_exists) patch_exists = fs::is_regular_file(costume_cpk_path(), ec);
+            }
+            if (patch_exists) {
                 st<uint32_t>(c.x[0], 1);
                 c.x[0] = kOk;
                 return;
@@ -1286,8 +1691,24 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         }
         fs::path mod_path;
         if (g_multi_cpk_active.load(std::memory_order_acquire) && is_patch_cpk_rel(rel)) {
-            const nxi::GameImage::Entry* original = game_image()->find(rel);
-            if (!original || original->dir) mod_path = mod_file_lowest(rel);
+            const nxi::GameImage* image = game_image();
+            const nxi::GameImage::Entry* original = image ? image->find(rel) : nullptr;
+            if (!original || original->dir) {
+                if (game_patch_cpk_exists()) {
+                    const fs::path extracted = find_case_insensitive(
+                        data_root() / "extract" / "romfs", rel);
+                    std::error_code extracted_ec;
+                    if (!extracted.empty() && fs::is_regular_file(extracted, extracted_ec))
+                        mod_path = extracted;
+                } else {
+                    const fs::path generated = costume_cpk_path();
+                    std::error_code generated_ec;
+                    if (fs::is_regular_file(generated, generated_ec))
+                        mod_path = generated;
+                    else
+                        mod_path = mod_file(rel);
+                }
+            }
         } else {
             mod_path = mod_file(rel);
         }
@@ -1717,6 +2138,11 @@ void log_recent_files() {
         const RecentOp& r = g_recent[(g_recent_seq + k) % kRecentOps];
         if (r.seq) log("    #%llu thread %lld  %s", (unsigned long long)r.seq, (long long)r.thread, r.text);
     }
+}
+
+bool set_costume_framework_cpk_entries(
+    const std::vector<std::pair<std::string, std::string>>& entries) {
+    return build_costume_cpk(entries);
 }
 
 void add_virtual_file(const std::string& path, std::string data) {

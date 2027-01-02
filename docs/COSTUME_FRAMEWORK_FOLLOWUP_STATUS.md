@@ -500,3 +500,32 @@ This connects the existing GAP synthetic-ID and Morgana EMT adapters to native
 path construction. It does not write a new equipped item into save data; the
 equipped context is derived from the costume model request. The hooks also do
 not establish the separate CRI backend's open/read/release/async route.
+
+
+## CRI AddBind backend — native CPK overlay
+
+Loose Costume Framework assets are now collected during the same mod-root scan
+that builds the immutable registry. The runtime writes one uncompressed,
+CRI-compatible CPK overlay under the selected user data root at
+`costume_framework/CostumeFramework.cpk`. Its TOC contains the same
+costume-relative GMD, named payload, per-costume bind, global bind and selected
+character-profile paths used by the PC framework. Path conflicts follow the
+runtime precedence: selected profiles, global binds, costume-local binds,
+named payloads, then model GMDs; higher-priority entries replace lower-priority
+entries in the generated TOC.
+
+The existing multi-CPK hook binds this overlay before regular mod PATCH1.CPK
+archives, so CRI resolves the returned PC-style paths through its native CPK
+binder and retains the game's own file-handle, read, close and async lifecycle.
+The source mod folders and CPKs are not modified. The generated archive is
+rebuilt as one file via a temporary sibling file and atomic rename; the temporary
+file is removed on failure. If the game has no PATCH1.CPK, the binder seed is
+selected from the highest-priority mod archive, or from the generated overlay if
+no mod CPK exists. The binder now skips that exact seed path instead of
+incorrectly skipping the first (highest-priority) entry.
+
+This replaces the earlier assumption that every CRI request must pass through
+HLE `nn::fs::OpenFile`. The HLE loose-file resolver remains as a fallback, but
+the primary CRI bind route is now the native multi-CPK binder. In-game
+verification is still required for P5R's CPK parser acceptance and exact path
+normalization; no build or workflow was run for this change.

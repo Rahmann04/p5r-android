@@ -8,6 +8,9 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include <map>
+#include <set>
+#include <cctype>
 #if defined(__ANDROID__)
 #include "platform.h"
 #endif
@@ -71,16 +74,59 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
                 source.has_bind ? "yes" : "no");
     }
 
+    // Build one CRI-visible overlay from the PC framework's loose AddBind files.
+    // The archive path is the same relative path that the model/weapon hooks return.
+    std::map<std::string, std::pair<std::string, std::string>> cpk_files;
+    auto canonical_cpk_key = [](std::string path) {
+        for (char& ch : path) {
+            if (ch == '\\') ch = '/';
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        if (path.empty() || path.front() == '/' || path.find(':') != std::string::npos)
+            return std::string{};
+        size_t begin = 0;
+        while (begin <= path.size()) {
+            const size_t end = path.find('/', begin);
+            const std::string part = path.substr(begin, end == std::string::npos ? path.size() - begin : end - begin);
+            if (part.empty() || part == "." || part == "..") return std::string{};
+            if (end == std::string::npos) break;
+            begin = end + 1;
+        }
+        return path;
+    };
+    auto add_cpk_file = [&](const std::string& virtual_path, const std::filesystem::path& host_path) {
+        const std::string key = canonical_cpk_key(virtual_path);
+        if (!key.empty() && !host_path.empty())
+            cpk_files.insert_or_assign(key, std::make_pair(virtual_path, host_path.string()));
+    };
+
+    // Global binds override profile payloads. Source order is low-to-high priority.
+    for (const ModSource& source : scan.sources)
+        for (const auto& [virtual_path, host_path] : source.global_bind_assets)
+            add_cpk_file(virtual_path, host_path);
+
     // Mod roots are ordered from lower to higher priority by LayeredFS.
     // Applying entries in scan order preserves that precedence for shared assets.
     for (const ModEntry& entry : scan.entries) {
         std::map<std::string, std::string> assets;
         std::map<std::string, std::string> asset_bind_paths;
+        // PC resolver precedence: costume-local binds first, then named optional
+        // payloads. The later insert_or_assign operations implement that order.
+        for (const auto& [virtual_path, host_path] : entry.bind_assets)
+            add_cpk_file(virtual_path, host_path);
         for (const auto& [name, path] : entry.assets) {
             assets.emplace(name, path.string());
             const std::string virtual_path = path.lexically_relative(entry.costume_root).generic_string();
-            if (!virtual_path.empty() && !virtual_path.starts_with("../"))
+            if (!virtual_path.empty() && !virtual_path.starts_with("../")) {
                 asset_bind_paths.emplace(name, virtual_path);
+                add_cpk_file(virtual_path, path);
+            }
+        }
+        if (!entry.model_file.empty()) {
+            const std::string model_virtual_path =
+                entry.model_file.lexically_relative(entry.costume_root).generic_string();
+            if (!model_virtual_path.empty() && !model_virtual_path.starts_with("../"))
+                add_cpk_file(model_virtual_path, entry.model_file);
         }
         const std::string model_file = entry.model_file.empty() ? std::string{} : entry.model_file.string();
         const std::string model_bind = entry.model_file.empty() ? std::string{} : entry.model_file.lexically_relative(entry.costume_root).generic_string();
@@ -137,6 +183,41 @@ void initialize_from_mod_roots(const std::vector<std::filesystem::path>& roots) 
 #endif
         for (uint8_t i = 0; i < Registry::kCharactersPerSet; ++i)
             registry.set_character_asset_profile(static_cast<Character>(i + 1), selected_asset_profiles()[i]);
+
+        // Profile files are lowest priority; ambiguous cross-character paths are
+        // omitted unless a global/local/named/model mapping already owns the path.
+        std::map<std::string, std::pair<std::string, std::string>> profile_files;
+        std::set<std::string> profile_conflicts;
+        for (const ModSource& source : scan.sources) {
+            for (const auto& [slot, files] : source.character_assets) {
+                const uint8_t character = slot.first;
+                if (character < 1 || character > Registry::kCharactersPerSet ||
+                    slot.second == 0 || slot.second != selected_asset_profiles()[character - 1])
+                    continue;
+                for (const auto& [virtual_path, host_path] : files) {
+                    const std::string key = canonical_cpk_key(virtual_path);
+                    if (key.empty() || profile_conflicts.contains(key)) continue;
+                    auto it = profile_files.find(key);
+                    if (it != profile_files.end() && it->second.second != host_path.string()) {
+                        profile_files.erase(it);
+                        profile_conflicts.insert(key);
+                    } else {
+                        profile_files.insert_or_assign(key, std::make_pair(virtual_path, host_path.string()));
+                    }
+                }
+            }
+        }
+        for (const auto& [key, file] : profile_files)
+            if (!cpk_files.contains(key)) cpk_files.emplace(key, file);
+
+#if defined(__ANDROID__)
+        std::vector<std::pair<std::string, std::string>> costume_cpk_entries;
+        costume_cpk_entries.reserve(cpk_files.size());
+        for (const auto& [key, file] : cpk_files)
+            costume_cpk_entries.push_back(file);
+        if (!nx::set_costume_framework_cpk_entries(costume_cpk_entries))
+            nx::log("p5r costume framework: failed to build CRI loose-asset overlay CPK");
+#endif
         auto published = std::make_shared<const Registry>(std::move(registry));
         registry_snapshot().store(published, std::memory_order_release);
         // Revalidate persisted equipment context against the new mod registry. A removed

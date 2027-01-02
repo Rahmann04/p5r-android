@@ -147,6 +147,10 @@ void set_mod_file_resolver(ModFileResolver resolver);
 // A file the game can open under a mount (e.g. "Content/Mods/X/a.lua" for Content:/Mods/X/a.lua), served from
 // memory; it takes precedence over a real file of the same path (hle_fs.cpp).
 void add_virtual_file(const std::string& path, std::string data);
+// Builds a CRI-compatible overlay CPK from loose Costume Framework AddBind assets.
+// The generated archive lives in the selected user data root and is bound by the native CRI CPK binder.
+bool set_costume_framework_cpk_entries(
+    const std::vector<std::pair<std::string, std::string>>& entries);
 // The contents of a real game file under the data folder ("" if missing).
 std::string read_game_file(const std::string& relative_to_romfs);
 // The last file and directory opens of every thread (a small ring, always on), logged by the crash handlers: what
