@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -740,6 +741,7 @@ bool image_rel(const std::string& guest, std::string& rel) {
 // Without a load-order file, the previous alphabetical ordering is retained.
 // Callers hold g_fs.
 std::vector<fs::path> g_mod_roots;  // low priority first
+ModRootsCallback g_mod_roots_callback;
 const nxi::GameImage::Entry kModDir{0, 0, true};
 bool g_cpk_hook_attempted = false;
 uint64_t g_original_cpk_bind = 0;
@@ -1101,7 +1103,7 @@ void QueryMountRomCacheSize(CPU& c) {
 }
 
 void MountRom(CPU& c) {
-    std::lock_guard lk(g_fs);
+    std::unique_lock lk(g_fs);
     std::string name = cstr(c.x[0]);
     scan_mods();
     if (!g_mounts.count("sd")) mount("sd", data_root());
@@ -1114,6 +1116,10 @@ void MountRom(CPU& c) {
         mount(name, data_root() / "extract" / "romfs");
     }
     c.x[0] = kOk;
+    const auto roots = g_mod_roots;
+    const auto callback = g_mod_roots_callback;
+    lk.unlock();
+    if (callback) callback(roots);
 }
 
 // The save folder of the account::Uid at a guest address: user/save for the first user, user/save_<uid> for the others.
@@ -1625,6 +1631,11 @@ void DeleteDirectoryRecursively(CPU& c) {
 }
 
 }  // namespace
+
+void set_mod_roots_callback(ModRootsCallback callback) {
+    std::lock_guard lk(g_fs);
+    g_mod_roots_callback = std::move(callback);
+}
 
 NX_HLE("_ZN2nn2fs22QueryMountRomCacheSizeEPm", QueryMountRomCacheSize);
 NX_HLE("_ZN2nn2fs8MountRomEPKcPvm", MountRom);

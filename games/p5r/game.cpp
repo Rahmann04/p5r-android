@@ -20,6 +20,7 @@
 
 #include "platform.h"
 #include "p5r_achievements.h"
+#include "costume_framework_runtime.h"
 
 namespace nx {
 
@@ -703,6 +704,9 @@ NX_HLE("glslcGetDefaultOptions", glslc_nop);
 NX_HLE("glslcGetVersion", glslc_nop);
 
 void game::after_init() {
+    set_mod_roots_callback([](const std::vector<std::filesystem::path>& roots) {
+        p5r::costumes::initialize_from_mod_roots(roots);
+    });
     game::renderer_start();
     // P5R never binds a storage image: colour images without STORAGE keep Adreno's framebuffer compression
     // (nvn_image.cpp). config.txt's NX_IMAGE_STORAGE=1 brings it back.

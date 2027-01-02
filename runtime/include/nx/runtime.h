@@ -3,7 +3,10 @@
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <string>
+#include <vector>
 
 #include <nx/cpu.h>
 #include <nx/module.h>
@@ -132,6 +135,10 @@ uint64_t system_tick();
 // A/V sync: the game's logic time (monotonic ns, system_tick() * 10000 / 192) of the frame it presents next, set just
 // before its present; the runtime then measures the picture's real latency from there (nvn_queue.cpp, av_sync).
 void frame_origin_ns(uint64_t ns);
+// Called after LayeredFS roots are scanned and the HLE filesystem lock is released.
+using ModRootsCallback = std::function<void(const std::vector<std::filesystem::path>&)>;
+void set_mod_roots_callback(ModRootsCallback callback);
+
 // A file the game can open under a mount (e.g. "Content/Mods/X/a.lua" for Content:/Mods/X/a.lua), served from
 // memory; it takes precedence over a real file of the same path (hle_fs.cpp).
 void add_virtual_file(const std::string& path, std::string data);
