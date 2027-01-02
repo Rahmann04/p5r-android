@@ -137,7 +137,8 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
  ModScanResult r;
  for(const auto&root:roots){ModSource s;s.mod_root=root;s.owner_mod=root.parent_path().filename().string();
   s.costumes_root=root/"costumes";s.bind_root=root/"bind";s.costumes_bind_root=s.costumes_root/"bind";s.has_costumes=directory(s.costumes_root);s.has_bind=directory(s.bind_root)||directory(s.costumes_bind_root);
-  if(!s.has_costumes&&!s.has_bind)continue;
+  s.characters_root=root/"characters";s.has_character_assets=directory(s.characters_root);
+  if(!s.has_costumes&&!s.has_bind&&!s.has_character_assets)continue;
   auto collect_global=[&](const fs::path& bind_root){
    if(!directory(bind_root))return;
    std::error_code bind_ec;
@@ -154,6 +155,32 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>&roots){
   };
   collect_global(s.bind_root);
   collect_global(s.costumes_bind_root);
+  if(s.has_character_assets){
+   std::error_code char_ec;fs::directory_iterator char_it(s.characters_root,char_ec),char_end;
+   if(char_ec)r.warnings.push_back("Cannot enumerate character assets folder: "+s.characters_root.string());
+   for(;!char_ec&&char_it!=char_end;char_it.increment(char_ec)){
+    if(char_ec)break;if(!directory(char_it->path()))continue;
+    const auto char_name=lower(filename(char_it->path()));
+    const auto character=std::find_if(kCharacters.begin(),kCharacters.end(),[&](const CharacterFolder& item){return char_name==lower(item.name);});
+    if(character==kCharacters.end())continue;
+    std::error_code profile_ec;fs::directory_iterator profile_it(char_it->path(),profile_ec),profile_end;
+    for(;!profile_ec&&profile_it!=profile_end;profile_it.increment(profile_ec)){
+     if(profile_ec)break;if(!directory(profile_it->path()))continue;
+     int profile=-1;const std::string profile_name=filename(profile_it->path());
+     if(!parse_integer(profile_name,profile)||profile<0||profile>16)continue;
+     std::map<std::string,fs::path> payloads;std::error_code payload_ec;
+     fs::recursive_directory_iterator payload_it(profile_it->path(),fs::directory_options::skip_permission_denied,payload_ec),payload_end;
+     if(payload_ec)continue;
+     for(;!payload_ec&&payload_it!=payload_end;payload_it.increment(payload_ec)){
+      if(payload_ec)break;const fs::path file=payload_it->path();if(!regular(file))continue;
+      const fs::path relative=file.lexically_relative(profile_it->path());if(!safe_virtual_path(relative))continue;
+      payloads.insert_or_assign(relative.generic_string(),file);
+     }
+     if(!payloads.empty())s.character_assets.insert_or_assign({static_cast<uint8_t>(character->character),static_cast<uint8_t>(profile)},std::move(payloads));
+     if(payload_ec)r.warnings.push_back("Character asset slot enumeration stopped: "+profile_it->path().string());
+    }
+   }
+  }
   r.sources.push_back(s);
   if(!s.has_costumes)continue;
   std::error_code ec;fs::directory_iterator it(s.costumes_root,ec),end;

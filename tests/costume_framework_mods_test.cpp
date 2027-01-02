@@ -15,6 +15,8 @@ int main(){
  touch(low/"costumes/bind/Content/global-costume.bin");
  touch(low/"costumes/Ann/Red Dress/config.yaml","is_default: false\ncharacter_assets: Slot_2invalid\n");
  touch(high/"costumes/Joker/Gold Suit.gmd");touch(high/"costumes/Ryuji/Invalid.txt");touch(high/"bind/Content/global.bin");
+ touch(low/"characters/Joker/1/gui/face.bin");touch(low/"characters/Joker/1/femulator/spd/face.spd");
+ touch(low/"characters/Sumire/16/gui/face.bin");touch(low/"characters/Ann/17/ignored.bin");touch(low/"characters/Unknown/1/ignored.bin");
  // Empty directories are not costume replacements; they must not consume registry slots.
  fs::create_directories(low/"costumes/Makoto/Empty Placeholder/Nested");
  fs::create_directories(low/"costumes/Makoto/Empty Bind Only/bind/Nested/Empty");
@@ -22,7 +24,10 @@ int main(){
  touch(low/"costumes/Joker/Blue Suit/bind/MODEL/normal.bin");
 
  const auto result=discover_mod_entries({low,high});
- assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind);
+ assert(result.sources.size()==2&&result.sources[0].has_costumes&&result.sources[0].has_bind&&result.sources[0].has_character_assets);
+ assert(result.sources[0].character_assets.size()==2);
+ assert(result.sources[0].character_assets.at({static_cast<uint8_t>(Character::Joker),1}).size()==2);
+ assert(result.sources[0].character_assets.at({static_cast<uint8_t>(Character::Sumire),16}).size()==1);
  assert(result.sources[0].costumes_bind_root==low/"costumes/bind");
  assert(result.sources[0].global_bind_assets.size()==1);
  assert(result.sources[0].global_bind_assets.at("Content/global-costume.bin")==low/"costumes/bind/Content/global-costume.bin");
