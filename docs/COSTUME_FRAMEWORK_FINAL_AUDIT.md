@@ -78,3 +78,6 @@ A guarded native expansion has now been committed in `games/p5r/game.cpp`:
 Implementation commit on `development`: `ea3e73054e57004e685ac6441fc74a7f391bc045`.
 
 This is the first live native Costume Framework integration step, not completion of the full PC feature set. It expands the outfit table only. Equipped costume GET/SET, item name/count hooks, model/weapon selection, costume-local binds and CRI backend redirection remain separate work. No build or runtime test has been run, so compile/runtime correctness is not yet verified. The original buffer is intentionally retained (a bounded 9,152-byte allocation) to avoid guessing its release contract.
+
+
+Hook installation was decoupled from the frame-pacing hook in commit `86d1bc2d01accdd188945a84814a743f2c9e2ccf`. The ITEM.TBL hook now initializes whenever the P5R `nnMain` module is found; a failure to hook the frame interval setter no longer disables Costume Framework table expansion.
