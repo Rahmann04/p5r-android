@@ -332,3 +332,14 @@ Added the PC EmtGapHook rule as a native runtime adapter: Morgana's active mod
 costume resolves to EMT/GAP model slot 51; all other characters, built-in outfits,
 and inactive/invalid mod outfits preserve the original model ID. The adapter reads
 the same validated equipped-costume state used by the asset resolver.
+
+
+## CRI file-handle adaptation
+
+Costume Framework's PC AddBind redirection is adapted at the Android RomFS open boundary.
+A matching replacement is opened as a normal runtime File handle; the existing HLE
+GetFileSize, positional ReadFile/ReadFileOut, and CloseFile implementations then service
+the consumer without a second CRI-specific handle implementation. Model bind matching
+now canonicalizes case and path separators, matching the PC framework's Windows-path
+behavior. This covers CRI consumers that ultimately use the game's nn::fs RomFS API;
+it does not claim to intercept a separate CRI backend that bypasses nn::fs.

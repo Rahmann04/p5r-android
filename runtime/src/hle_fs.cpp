@@ -1264,8 +1264,10 @@ void OpenFile(CPU& c) {  // (FileHandle* out, path, int mode: 1 read, 2 write, 4
         return;
     }
     if (std::string rel; image_rel(guest, rel)) {  // the game image's RomFS: read only
-        // P5R-specific loose-file replacements are consulted before generic LayeredFS roots.
-        // This is intentionally limited to read-only RomFS opens; misses retain the normal lookup path.
+        // P5R Costume Framework AddBind replacements are opened as ordinary File handles.
+        // GetFileSize, positional ReadFile/ReadFileOut and CloseFile therefore retain the
+        // runtime's existing lifetime and I/O semantics; no parallel CRI handle is needed.
+        // This is limited to read-only RomFS opens; misses retain generic LayeredFS lookup.
         if (mode == 1 && g_mod_file_resolver) {
             const std::optional<fs::path> replacement = g_mod_file_resolver(rel);
             std::error_code replacement_ec;

@@ -288,12 +288,15 @@ std::optional<ResolvedCostumeModel> Registry::resolve_model(uint16_t costume_id)
 }
 
 std::optional<std::string> Registry::resolve_model_file(const std::string& virtual_path) const {
-    if (virtual_path.empty()) return std::nullopt;
+    // CRI bind paths on PC are case-insensitive Windows paths. The Android filesystem
+    // bridge receives normalized RomFS paths, which may differ in case or separators.
+    const std::string key = canonical_bind_path(virtual_path);
+    if (key.empty()) return std::nullopt;
     std::optional<std::string> match;
     for (const auto& [id, costume] : records_) {
         if (!costume.enabled || costume.model_bind_path.empty() || costume.model_file_path.empty())
             continue;
-        if (costume.model_bind_path != virtual_path)
+        if (canonical_bind_path(costume.model_bind_path) != key)
             continue;
         if (match && *match != costume.model_file_path)
             return std::nullopt;
