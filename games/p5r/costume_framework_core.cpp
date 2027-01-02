@@ -49,6 +49,11 @@ std::string canonical_bind_path(const std::string& path) {
     return result;
 }
 
+std::string canonical_asset_key(std::string key) {
+    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return key;
+}
+
 std::string default_name(Character c) {
     switch (c) {
         case Character::Joker: return "Phantom Suit";
@@ -239,8 +244,10 @@ bool Registry::apply_mod_metadata(uint16_t id, const std::string& owner_mod,
         record.description_path = description_path;
     if (!bind_root.empty())
         record.bind_root = bind_root;
-    for (const auto& [name, path] : assets)
-        record.assets.insert_or_assign(name, path);
+    for (const auto& [name, path] : assets) {
+        const std::string key = canonical_asset_key(name);
+        if (!key.empty()) record.assets.insert_or_assign(key, path);
+    }
     for (const auto& [virtual_path, host_path] : bind_assets) {
         const std::string key = canonical_bind_path(virtual_path);
         if (!key.empty()) record.bind_assets.insert_or_assign(key, host_path);
@@ -266,8 +273,7 @@ std::optional<std::string> Registry::resolve_asset(uint16_t costume_id,
                                                    const std::string& asset_name) const {
     const CostumeRecord* costume = find(costume_id);
     if (!costume || asset_name.empty()) return std::nullopt;
-    std::string key = asset_name;
-    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::string key = canonical_asset_key(asset_name);
     const auto asset = costume->assets.find(key);
     return asset == costume->assets.end() ? std::nullopt : std::optional<std::string>(asset->second);
 }

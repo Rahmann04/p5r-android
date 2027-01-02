@@ -40,8 +40,8 @@ int main() {
     assert(resolved_model->host_path=="/mods/PackB/Configured.gmd");
     assert(!registry.resolve_model(0x7010)); // Built-in outfits have no mod-host model mapping.
     const std::map<std::string,std::string> named_assets{
-        {"battle_cutin.dds","/mods/PackB/battle_cutin.dds"},
-        {"melee_weapon.gmd","/mods/PackB/melee_weapon.gmd"}
+        {"BATTLE_CUTIN.DDS","/mods/PackB/battle_cutin.dds"},
+        {"Melee_Weapon.GMD","/mods/PackB/melee_weapon.gmd"}
     };
     assert(registry.apply_mod_metadata(*first,"PackB",overlay,"","", "/mods/PackB/description.msg",
                                        "", named_assets, true, {}));

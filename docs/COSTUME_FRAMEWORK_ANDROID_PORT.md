@@ -404,3 +404,8 @@ These are not safe to activate by reusing PC x64 hooks or by guessing Switch off
 The native registry now exposes read-only lookup functions for optional named assets collected from each PC-style costume folder and for its `description.msg` path. Asset lookup is case-insensitive. Missing records or missing payloads return no result rather than a fabricated path.
 
 This makes registry metadata consumable by future verified ARM64 asset adapters. It does not redirect GUI, cut-in, weapon, BCD, or description requests in-game; those hooks and their native ABI contracts remain separate integration work.
+
+
+## Named-asset key canonicalization — 2027-01-02
+
+Named asset keys are now normalized to lowercase when metadata enters the registry, not only when queried. This makes the documented case-insensitive lookup contract hold for all registry callers, including callers that supply mixed-case keys. Duplicate keys differing only by case resolve deterministically using the same later-entry-wins rule as metadata overlays.
