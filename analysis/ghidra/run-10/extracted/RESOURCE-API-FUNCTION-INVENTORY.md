@@ -42,6 +42,14 @@ This is the strongest currently extracted link between character GAP loading and
 
 Additional consumer examples are preserved: `FUN_7100E05690` (EMT GAP path selection) and `FUN_7100960930` (Persona GT GAP descriptor queued via `fclCmbModel`). They broaden the character-asset path map but do not identify an equipped-outfit getter/setter.
 
+Event and battle-GUI consumers are now also preserved in `event-gui-asset-consumers.txt`:
+
+- `FUN_71005B698C` requests battle GUI GMD/PLG assets through `FUN_71008A7EF0`.
+- `FUN_710064EE30` builds a dynamic BCD path and calls `FUN_71008A7990`.
+- `FUN_71006EE8F0` requests the Hold Up BCD/EPL asset set through `FUN_71008A7EF0`.
+
+This confirms the same broad resource helper family services multiple asset classes. It does not establish that every helper is the same backend or that the helpers implement CRI bind overrides.
+
 ## Limits
 
 The 330-function candidate export does not include the bodies for these resource API functions. The function index proves that the functions exist and provides their sizes; it does not expose their machine instructions, calling convention, argument meanings, or internal calls. The small wrapper sizes suggest some entries may be thunks, but size alone is insufficient to classify them.
