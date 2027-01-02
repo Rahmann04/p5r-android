@@ -81,3 +81,15 @@ This is the first live native Costume Framework integration step, not completion
 
 
 Hook installation was decoupled from the frame-pacing hook in commit `86d1bc2d01accdd188945a84814a743f2c9e2ccf`. The ITEM.TBL hook now initializes whenever the P5R `nnMain` module is found; a failure to hook the frame interval setter no longer disables Costume Framework table expansion.
+
+
+## Follow-up implementation — runtime profile asset routing
+
+Commits on `development`:
+- `c2b1bfc58010a3164d5b95721df68c416fe5ca20`: expose a combined runtime asset resolver.
+- `24873b1a4e270a790487dd0caec3eba812904c3f`: resolve global binds first, then selected character-profile payloads.
+- `b60b3ba25a9a44e9180b91e77690fcf4b7bd9831`: connect that resolver to the existing read-only HLE RomFS file resolver.
+
+The resolver only returns a character-profile replacement when the virtual path has one unambiguous selected-profile match. A collision between different host files falls through to the game's original asset. This does not solve per-costume binds because the live equipped costume ID is still unmapped. It also remains conditional on the native asset open reaching HLE `nn::fs::OpenFile`; the CRI resource manager's backend path has not been proven to do so.
+
+No build, test, workflow or in-game runtime validation was run.
