@@ -137,7 +137,8 @@ ModScanResult discover_mod_entries(const std::vector<fs::path>& roots) {
         }
     }
 
-    // Preserve root order exactly: hle_fs.cpp supplies low priority first.\n    return result;
+    // Preserve root order exactly: hle_fs.cpp supplies low priority first.
+    return result;
 }
 
 } // namespace nx::p5r::costumes
