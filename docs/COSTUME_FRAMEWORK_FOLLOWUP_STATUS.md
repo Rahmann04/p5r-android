@@ -107,3 +107,23 @@ registry and Mod Manager flow to the verified runtime mechanism.
 - No workflow was dispatched.
 - No Android runtime source code was changed in this update.
 - No build or test was run.
+
+
+## Run 15 analysis result
+
+Run 15 (workflow run 53297625605) completed successfully. Its artifact was inspected, not merely its green workflow status. It decompiled exactly 192 functions and reached the configured function cap. The log reports call depth 3, but exported call edges only demonstrate depth-1 and depth-2 additions; local xref candidates=0 and table-data-xrefs.tsv is empty. Therefore the run did not complete all intended depth-three coverage or identify global table readers/writers. One p-code warning occurred at 0x7101028D70 due to an unresolved constructor.
+
+Confirmed from the artifact:
+- The ITEM.TBL loader/parser relationship and ten raw section strides are confirmed as documented above. The semantic identity of the costume section and its record fields are still unknown.
+- 0x7100E22B30 formats paths from a packed resource key. Resource state machines 0x7100DF2910 and 0x7100DF3B10 pass decoded key fields to it. This is not yet proof that the key is the equipped costume ID.
+- 0x71008A7990 and 0x71008A79C0 normalize paths, derive a key, search or create linked resource entries, and delegate to further resource-manager helpers. They are not proven direct filesystem open functions, and no route to HLE nn::fs::OpenFile is established.
+- Descriptor builders 0x7100E23100/0x7100E23180 use those wrappers after 0x7100E20150 and 0x7100E21260 fallback checks.
+
+Updated gate status:
+1. ITEM.TBL costume record schema and ID mapping — unresolved.
+2. Live equipped-costume ID getter/setter and save/load flow — unresolved.
+3. CRI backend, read/seek/release/async lifecycle, and safe interception point — partially traced, not proven.
+
+The correct next step is manual, evidence-led tracing from the existing Run 15 artifact: inspect sibling table processors/consumers, trace the packed model key backward into equipment selection, and follow the manager helpers reached from both wrappers. Do not dispatch the same broad workflow unchanged and do not add speculative equipment or CRI hooks. Existing Android runtime code remains unchanged by this analysis.
+
+Verification: Run 15 artifact and logs inspected; no Android build or test run; no runtime implementation change.
