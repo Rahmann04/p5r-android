@@ -22,6 +22,10 @@ int main() {
                                                "costumes/Joker/Neon Suit.gmd", config);
     assert(first && *first == 0x711E);
     assert(registry.is_active(*first));
+    assert(registry.find(0x7010)->name == "Phantom Suit");
+    assert(registry.find(0x701C)->enabled == false); // Morgana: winter uniform is disabled.
+    assert(registry.find(0x7036)->enabled == false); // Akechi: summer clothes are disabled.
+    assert(registry.find(0x70E1)->enabled == false); // Sumire: Starlight Outfit is disabled.
     assert(registry.find(*first)->name == "Neon Suit");
 
     // Slot allocation is per character and does not collide across character entries.
