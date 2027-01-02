@@ -60,3 +60,21 @@ One definite range invariant was fixed in `games/p5r/costume_framework_core.h`: 
 Run 15 decompiled 192 functions (the configured cap), but exported local xref candidates were zero and `table-data-xrefs.tsv` was empty. A repeat of the same broad workflow would not resolve the missing references. If a further analysis run is authorized, it should be one consolidated, narrowly scoped run for seventh-section globals, equipment-key writers, callback targets and resource release/read/seek paths.
 
 No workflow was dispatched. No build/test was run. No speculative native hook was added. No branch was created and no `main` branch was modified.
+
+
+## Implementation update after the audit
+
+The semantic identity of ITEM.TBL segment 6 is now corroborated by the published P5R table map: segment 6 is Outfits and contains 286 entries. This matches the Switch parser's seventh section (zero-based segment 6), its 0x20-byte stride and the PC framework's 286-record original payload.
+
+A guarded native expansion has now been committed in `games/p5r/game.cpp`:
+- hooks the known 1.0.0 ITEM.TBL parser at `main+0x89ff30`;
+- calls the original parser first;
+- proceeds only when the parsed outfit count is exactly 286 and the original data pointer is non-null;
+- builds the PC-compatible 2,846-entry table;
+- allocates replacement storage through the game's own heap allocator at `main+0xfc5f40`;
+- writes the entry fields into guest memory and publishes the new pointer/count;
+- keeps the original allocation alive because its release site is not yet mapped.
+
+Implementation commit on `development`: `ea3e73054e57004e685ac6441fc74a7f391bc045`.
+
+This is the first live native Costume Framework integration step, not completion of the full PC feature set. It expands the outfit table only. Equipped costume GET/SET, item name/count hooks, model/weapon selection, costume-local binds and CRI backend redirection remain separate work. No build or runtime test has been run, so compile/runtime correctness is not yet verified. The original buffer is intentionally retained (a bounded 9,152-byte allocation) to avoid guessing its release contract.
