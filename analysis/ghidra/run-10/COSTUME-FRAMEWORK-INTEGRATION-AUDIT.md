@@ -139,3 +139,12 @@ Important distinction: the HLE LayeredFS path resolver is only proven for the HL
 - `0x89BF90` is not a verified ITEM.TBL loader.
 - `0xE22B30` and the GAP builders are path construction points, not proven equipment hooks.
 - No new Ghidra run, APK build, workflow run, or native test run was performed for this audit.
+
+
+## Correction from existing Run 9 artifacts (2027-01-02)
+
+The earlier Run 10-only review stated that `0x710089BF90` was not a function and that no ITEM.TBL loader could be identified. That conclusion was scoped to the Run 10 export and must not be generalized across all available analysis. The existing Run 9 candidate export contains `FUN_710089bf90` (1,612 bytes), and the Run 9 referenced-string map associates it with ITEM.TBL, PLAYER.TBL, UNIT.TBL, VISUAL.TBL, NAME.TBL, and other battle tables.
+
+The decompilation shows a staged loader that requests 12 tables through `thunk_FUN_7100fc5190`, polls them through `thunk_FUN_7100fc5330`, retrieves their data through `thunk_FUN_7100fc5340`, and passes ITEM.TBL data to `FUN_710089ff30`. It later calls `thunk_FUN_7100fc5090` and `thunk_FUN_7100fc5360` for table request lifecycle handling. The exact wrapper ownership contracts and ITEM table layout are still unresolved.
+
+New evidence is preserved under [Run 9 extracted table-loader artifacts](../run-9/extracted/TABLE-LOADER-AUDIT.md). The next target is now the ITEM consumer `FUN_710089ff30` (3,500 bytes in the Run 9 function index), followed by PLAYER consumer `FUN_710089f310` and equipment/save-load consumers. No new Ghidra run was performed.
