@@ -2305,9 +2305,14 @@ public class Launcher extends Activity {
             android.util.Log.e("P5RLauncher", "Could not write mod load order", e);
             return false;
         }
-        if (target.exists() && !target.delete()) { temp.delete(); return false; }
-        if (!temp.renameTo(target)) { temp.delete(); return false; }
-        return true;
+        try {
+            Os.rename(temp.getAbsolutePath(), target.getAbsolutePath());
+            return true;
+        } catch (Exception e) {
+            temp.delete();
+            android.util.Log.e("P5RLauncher", "Could not atomically replace mod load order", e);
+            return false;
+        }
     }
 
     private void refreshModsList() {
