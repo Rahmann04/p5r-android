@@ -25,6 +25,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.text.InputType;
 import android.provider.Settings;
 import android.system.Os;
@@ -77,7 +78,7 @@ public class Launcher extends Activity {
 
     static final int PICK_ZIP = 1, PICK_FOLDER = 2, PICK_GAME = 3, PICK_KEYS = 4,
             PICK_ICON = 5, PREPARE = 6, PICK_CPK = 7, PICK_DRIVER = 8, PICK_WALLPAPER = 9,
-            PICK_MOD_CPK = 10;
+            PICK_MOD_CPK = 10, PICK_MOD_FOLDER = 11;
 
     static final class Option {
         final int tab;
@@ -2076,7 +2077,7 @@ public class Launcher extends Activity {
         list.addView(modsInfo);
 
         TextView manualInstallInfo = new TextView(this);
-        manualInstallInfo.setText(t("Anda juga dapat memasang mod secara manual dengan menempatkannya di Persona 5 Royal/mods/ menggunakan struktur folder berikut: Nama Mod/romfs/CPK/PATCH1.CPK", "You can also install mods manually by placing them in Persona 5 Royal/mods/ using this folder structure: Mod Name/romfs/CPK/PATCH1.CPK"));
+        manualInstallInfo.setText(t("Anda juga dapat memasang mod secara manual dengan menempatkannya di Persona 5 Royal/mods/ menggunakan struktur folder berikut: Nama Mod/romfs/CPK/PATCH1.CPK", "You can also install a mod folder directly. Costume Framework mods use romfs/costumes and romfs/characters."));
         manualInstallInfo.setTypeface(P5Theme.bodyRegular());
         manualInstallInfo.setTextSize(12f);
         manualInstallInfo.setTextColor(P5Theme.MUTED_TEXT);
@@ -2095,7 +2096,7 @@ public class Launcher extends Activity {
         actionText.addView(actionTitle);
         TextView actionDesc = new TextView(this);
         actionDesc.setText(t("Importa PATCH1.CPK y administra el orden de prioridad",
-                "Import PATCH1.CPK and manage mod priority"));
+                "Import PATCH1.CPK or a RomFS mod folder, including Costume Framework mods"));
         actionDesc.setTypeface(P5Theme.bodyRegular());
         actionDesc.setTextSize(11.5f);
         actionDesc.setTextColor(P5Theme.MUTED_TEXT);
@@ -2175,7 +2176,21 @@ public class Launcher extends Activity {
                 || new File(dir, "sound").isDirectory()
                 || new File(dir, "movie").isDirectory()
                 || new File(dir, "field").isDirectory()
-                || new File(dir, "app_config").isDirectory();
+                || new File(dir, "app_config").isDirectory()
+                || new File(dir, "costumes").isDirectory()
+                || new File(dir, "characters").isDirectory();
+    }
+
+    private String modKindLabel(String name) {
+        File dir = modDirectory(name);
+        File romfs = new File(dir, "romfs");
+        if (new File(romfs, "costumes").isDirectory() || new File(romfs, "characters").isDirectory()
+                || new File(dir, "costumes").isDirectory() || new File(dir, "characters").isDirectory())
+            return t("COSTUME FRAMEWORK", "COSTUME FRAMEWORK");
+        if (new File(romfs, "CPK/PATCH1.CPK").isFile() || new File(dir, "CPK/PATCH1.CPK").isFile()
+                || new File(dir, "cpk/PATCH1.CPK").isFile())
+            return "MULTI-CPK";
+        return "LAYEREDFS";
     }
 
     private List<String> readModOrder() {
@@ -2281,8 +2296,8 @@ public class Launcher extends Activity {
 
         if (names.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(t("Belum ada mod. Impor file PATCH1.CPK untuk memulai.",
-                    "No mods installed. Import a PATCH1.CPK file to get started."));
+            empty.setText(t("Belum ada mod. Impor PATCH1.CPK atau folder mod untuk memulai.",
+                    "No mods installed. Import PATCH1.CPK or a mod folder to get started."));
             empty.setTextColor(P5Theme.MUTED_TEXT);
             empty.setTypeface(P5Theme.bodyRegular());
             empty.setTextSize(13);
@@ -2311,6 +2326,8 @@ public class Launcher extends Activity {
             TextView priority = new TextView(this);
             String priorityText = i == 0 ? t("PRIORIDAD MÁS ALTA", "HIGHEST PRIORITY")
                     : Lang.f("PRIORITAS %d", "PRIORITY %d", i + 1);
+            priorityText += "  •  " + modKindLabel(name);
+            if (!isModEnabled(name)) priorityText += "  •  " + t("DESACTIVADO", "DISABLED");
             if (hasConflict) priorityText += "  •  " + t("CONFLICTO DE ARCHIVOS", "FILE CONFLICT");
             priority.setText(priorityText);
             priority.setTypeface(P5Theme.bodyRegular());
@@ -2515,12 +2532,28 @@ public class Launcher extends Activity {
                 }
                 pendingModName = name;
                 dialog.dismiss();
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("*/*");
-                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
-                        "application/octet-stream", "application/x-cpk"});
-                startActivityForResult(pick, PICK_MOD_CPK);
+                new AlertDialog.Builder(Launcher.this)
+                        .setTitle(t("Sumber mod", "Mod source"))
+                        .setItems(new String[] {
+                                t("File PATCH1.CPK", "PATCH1.CPK archive"),
+                                t("Folder mod / Costume Framework", "Mod folder / Costume Framework")
+                        }, new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface choice, int which) {
+                                if (which == 0) {
+                                    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                                    pick.setType("*/*");
+                                    pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                                            "application/octet-stream", "application/x-cpk"});
+                                    startActivityForResult(pick, PICK_MOD_CPK);
+                                } else {
+                                    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                                    pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                                    startActivityForResult(pick, PICK_MOD_FOLDER);
+                                }
+                            }
+                        }).setNegativeButton(t("CANCELAR", "CANCEL"), null).show();
             }
         });
 
@@ -2594,6 +2627,114 @@ public class Launcher extends Activity {
         if (path == null) return "";
         int slash = path.lastIndexOf('/');
         return slash >= 0 ? path.substring(slash + 1) : path;
+    }
+
+    private static String safeDocumentName(String name) {
+        if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
+                || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf(':') >= 0) return null;
+        for (int i = 0; i < name.length(); i++) if (name.charAt(i) < 0x20 || name.charAt(i) == 0x7f) return null;
+        return name;
+    }
+
+    private int copySafDirectory(Uri treeUri, String documentId, File destination,
+                                 File containmentRoot, int depth, int[] fileCount) throws Exception {
+        if (depth > 64) throw new java.io.IOException("Mod folder nesting is too deep");
+        if (!destination.getCanonicalPath().startsWith(containmentRoot.getCanonicalPath() + File.separator))
+            throw new java.io.IOException("Mod folder path escaped its temporary root");
+        if (!destination.exists() && !destination.mkdirs())
+            throw new java.io.IOException("Could not create destination folder");
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
+        int copied = 0;
+        try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+            if (cursor == null) throw new java.io.IOException("Cannot read selected mod folder");
+            while (cursor.moveToNext()) {
+                String childId = cursor.getString(0);
+                String name = safeDocumentName(cursor.getString(1));
+                String mime = cursor.getString(2);
+                if (name == null) throw new java.io.IOException("Mod contains an unsafe file name");
+                File target = new File(destination, name);
+                if (!target.getCanonicalFile().getParentFile().equals(destination.getCanonicalFile()))
+                    throw new java.io.IOException("Mod file path is invalid");
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    copied += copySafDirectory(treeUri, childId, target, containmentRoot, depth + 1, fileCount);
+                } else {
+                    Uri document = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
+                    try (InputStream in = getContentResolver().openInputStream(document);
+                         OutputStream out = new FileOutputStream(target)) {
+                        if (in == null) throw new java.io.IOException("Cannot read mod file: " + name);
+                        byte[] buffer = new byte[65536];
+                        int n;
+                        while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                        out.flush();
+                    }
+                    copied++;
+                    fileCount[0]++;
+                    if (fileCount[0] > 100000) throw new java.io.IOException("Mod contains too many files");
+                }
+            }
+        }
+        return copied;
+    }
+
+    private void importModFolder(Uri treeUri) {
+        String modName = pendingModName;
+        pendingModName = null;
+        if (!isValidModName(modName)) return;
+        File root = modsDirectory();
+        File target = new File(root, modName);
+        File staging = new File(root, ".importing_" + modName);
+        try {
+            getContentResolver().takePersistableUriPermission(treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (!target.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())
+                    || target.exists() || staging.exists())
+                throw new java.io.IOException("Mod folder already exists or destination is invalid");
+            if (!root.exists() && !root.mkdirs()) throw new java.io.IOException("Could not create mods folder");
+            if (!staging.mkdirs()) throw new java.io.IOException("Could not create import staging folder");
+            File romfs = new File(staging, "romfs");
+            String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+            String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
+            String selectedRootId = rootId;
+            try (Cursor cursor = getContentResolver().query(
+                    DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootId),
+                    columns, null, null, null)) {
+                if (cursor == null) throw new java.io.IOException("Cannot inspect selected mod folder");
+                while (cursor.moveToNext()) {
+                    String childName = cursor.getString(1);
+                    if (childName != null && "romfs".equalsIgnoreCase(childName)
+                            && DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                        selectedRootId = cursor.getString(0);
+                        break;
+                    }
+                }
+            }
+            int[] fileCount = {0};
+            copySafDirectory(treeUri, selectedRootId, romfs, staging, 0, fileCount);
+            if (fileCount[0] == 0 || (!new File(romfs, "costumes").isDirectory()
+                    && !new File(romfs, "characters").isDirectory()
+                    && !new File(romfs, "CPK").isDirectory()
+                    && !new File(romfs, "bind").isDirectory()))
+                throw new java.io.IOException("Selected folder has no supported RomFS, Costume Framework, or CPK content");
+            if (!staging.renameTo(target)) throw new java.io.IOException("Could not finalize imported mod folder");
+            List<String> order = readModOrder();
+            order.remove(modName);
+            order.add(0, modName);
+            if (!writeModOrder(order)) {
+                deleteRecursively(target);
+                throw new java.io.IOException("Could not save mod load order");
+            }
+            selectedModName = modName;
+            refreshModsList();
+            Toast.makeText(this, t("Mod diimpor", "Mod imported") + ": " + modName,
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            deleteRecursively(staging);
+            tell(t("Impor gagal", "Import Failed"), String.valueOf(e.getMessage()));
+        }
     }
 
     private void importModCpk(Uri uri) {
@@ -4212,6 +4353,10 @@ public class Launcher extends Activity {
             return;
         }
         if (result != RESULT_OK || data == null) return;
+        if (request == PICK_MOD_FOLDER) {
+            if (data.getData() != null) importModFolder(data.getData());
+            return;
+        }
         if (request == PICK_KEYS) {
             onKeysPicked(data);
             refresh();

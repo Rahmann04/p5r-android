@@ -845,7 +845,9 @@ void scan_mods() {
                 found.push_back(e.path() / "romfs");
             } else if (fs::is_directory(e.path() / "CPK", ec) || fs::is_directory(e.path() / "cpk", ec) ||
                        fs::is_directory(e.path() / "sound", ec) || fs::is_directory(e.path() / "movie", ec) ||
-                       fs::is_directory(e.path() / "field", ec) || fs::is_directory(e.path() / "app_config", ec)) {
+                       fs::is_directory(e.path() / "field", ec) || fs::is_directory(e.path() / "app_config", ec) ||
+                       fs::is_directory(e.path() / "costumes", ec) || fs::is_directory(e.path() / "characters", ec) ||
+                       fs::is_directory(e.path() / "bind", ec)) {
                 found.push_back(e.path());
             }
         }
